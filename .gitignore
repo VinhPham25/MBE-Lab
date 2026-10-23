@@ -15,3 +15,4 @@ stage_c_validation/
 IDTxl/
 report_logs/
 docs/
+/data/simulated/**/*.npz
