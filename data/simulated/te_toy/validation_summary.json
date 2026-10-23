@@ -1,0 +1,940 @@
+{
+  "date": "2026-10-21",
+  "commit": "4e1f9a1a009c427b35f601e9d58ca82f6a979edf",
+  "config_sha256": "ae71e31173c711db0445ccbe9c47b0e2c30eb2aad32e5ef3c450c5bebe67500c",
+  "source_sha256": {
+    "scripts/validate_te_toy.py": "a3f3f82ee419d4a779892e3a447b54d1102ba20a4baebef4a4274b78a79b340e",
+    "code/stage_e_transfer_entropy/utils_te.py": "1e44a380632c5216f4a4fdbe531bbf32e0633aee045dc0d4fe0e2ee1943b61e6",
+    "code/stage_e_transfer_entropy/phase_1/01_bivariate_dspte_core.py": "44dced3e86f36394cc69c4fa23345dd37e430706986d8d1bf7007dc9f7719f24",
+    "code/stage_e_transfer_entropy/phase_2/06_multivariate_dspte.py": "19e2da8484dae7e43529ee1b4f3beaa5ec7d195650f51fd45484d715beb50076",
+    "code/stage_e_transfer_entropy/phase_4/14_amplitude_dste.py": "3bbe489dd764bf0bc5d1e2427eed62d902e66dc8ccceba349b04a9225942c485",
+    "code/stage_e_transfer_entropy/11_symbolic_ete_core.py": "b1dd45b4759d1751a7eedb9c9d84f2b2a9755bdce6142230daae533c539ea469"
+  },
+  "numpy_version": "2.4.1",
+  "scipy_version": "1.17.0",
+  "seed": 42,
+  "sfreq_hz": 25.0,
+  "n_samples_per_roi": 1351,
+  "duration_s": 54.0,
+  "roi_names": [
+    "LPFC",
+    "CPFC",
+    "RPFC",
+    "LM1",
+    "SMA"
+  ],
+  "settings": {
+    "paths": {
+      "output_root": "outputs/stage_e_transfer_entropy"
+    },
+    "subjects": {
+      "Expert": [
+        "A1",
+        "A2",
+        "R7",
+        "R8",
+        "R9",
+        "R11",
+        "R12"
+      ],
+      "Novice": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+        "R6"
+      ],
+      "excluded": [
+        "R10"
+      ]
+    },
+    "signal": {
+      "sfreq": 25.0,
+      "embedding_dimension": 2,
+      "embedding_delay_method": "autocorr_1_over_e",
+      "u_max": 300
+    },
+    "narrowband_filter": {
+      "enabled": true,
+      "apply_to_phase": true,
+      "apply_to_amplitude": false,
+      "f_lo": 0.01,
+      "f_hi": 0.1,
+      "order": 3
+    },
+    "window": {
+      "size_s": 54,
+      "size_samples": 1350,
+      "stride_samples": 1350,
+      "min_samples": 1350
+    },
+    "symbolisation": {
+      "ndis_threshold": 0.05,
+      "k0_min": 2,
+      "k0_max_bivariate": 35,
+      "k0_max_multivariate": 4,
+      "ng_max_iterations": 500,
+      "ng_learning_rate_i": 0.5,
+      "ng_learning_rate_f": 0.01,
+      "ng_neighbourhood_i": 10.0,
+      "ng_neighbourhood_f": 0.1
+    },
+    "statistics": {
+      "fdr_method": "indep",
+      "alpha": 0.05,
+      "n_connections": 20,
+      "min_subjects_normality": 3,
+      "min_subjects_anova": 3,
+      "min_groups_anova": 2,
+      "h1_primary_trial": "Tr_1",
+      "h0_max_nan_subjects": 2,
+      "h0_check_connection_idx": 0,
+      "hiv_max_windows": 3,
+      "hiv_min_trials": 2
+    },
+    "comparison": {
+      "primary_strategy": "subject_mean",
+      "sensitivity_strategy": "first_window"
+    },
+    "phase_2": {
+      "sparsity_fallback_threshold": 0.95,
+      "tau_divergence_ratio": 2.0,
+      "degenerate_entropy_threshold": 1.0,
+      "conditional_pca": {
+        "enabled": true,
+        "n_components": 1,
+        "min_explained_var_warning_pct": 60
+      },
+      "batch_log_filename": "multivariate_te_batch_log.json",
+      "window_slow_threshold_s": 120
+    },
+    "phase_3": {
+      "fusion_mode": "fixed",
+      "w_phase": 0.3,
+      "w_amplitude": 0.7
+    },
+    "phase_4": {
+      "k0_max": 4,
+      "ndis_threshold": 0.05,
+      "envelope_normalize": true,
+      "conditional_pca": {
+        "enabled": true,
+        "n_components": 1,
+        "min_explained_var_warning_pct": 60
+      },
+      "sparsity_fallback_threshold": 0.95,
+      "min_samples_per_cell": 5,
+      "degenerate_entropy_threshold": 1.0,
+      "tau_divergence_ratio": 3.0,
+      "ete": {
+        "n_surrogates": 500,
+        "surrogate_method": "circular_shift",
+        "min_shift_fraction": 0.05,
+        "fixed_lag_from_raw": true,
+        "floor_estimator": "mean",
+        "clip_negative": false,
+        "p_value_alternative": "greater",
+        "random_seed_base": 42
+      }
+    },
+    "idtxl_validation": {
+      "max_lag_sources": 10,
+      "max_lag_target": 10,
+      "kraskov_k": 4,
+      "n_perm_max_stat": 50,
+      "n_perm_min_stat": 50,
+      "n_perm_omnibus": 100,
+      "n_perm_max_seq": 50,
+      "num_threads": "USE_ALL"
+    },
+    "significance_methods": {
+      "gc": {
+        "label": "Stage D Linear GC",
+        "kind": "gc",
+        "raw_matrix_fn": null,
+        "has_ete": false,
+        "has_analytic_significance": true,
+        "connectivity_dir": null,
+        "group_dir": null,
+        "significance_dir": "gc_significance",
+        "executed_raw": true,
+        "executed_ete_or_significance": false,
+        "ai_loader": {
+          "kind": "gc_windowed"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "gc_ai_statistics",
+        "ai_viz_dir": "gc_ai_viz",
+        "h1_loader": {
+          "kind": "stage_d_csv",
+          "dir_key": "statistics",
+          "filename": "H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_2": {
+        "label": "Phase 2 \u2014 Multivariate dSPTE (phase)",
+        "kind": "symbolic_te",
+        "raw_matrix_fn": "phase_2/06_multivariate_dspte.py:compute_multivariate_dspte_matrix",
+        "has_ete": true,
+        "has_analytic_significance": false,
+        "connectivity_dir": "phase_2_connectivity",
+        "group_dir": "phase_2_group",
+        "ete_connectivity_dir": "phase_2_ete_connectivity",
+        "ete_group_dir": "phase_2_ete_group",
+        "executed_raw": true,
+        "executed_ete_or_significance": true,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_2_group",
+          "exp_filename": "B_Exp_multivariate_mean.npz",
+          "nov_filename": "B_Nov_multivariate_mean.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_2_ai_statistics",
+        "ai_viz_dir": "phase_2_ai_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_2_statistics",
+          "filename": "H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_4": {
+        "label": "Phase 4 \u2014 Multivariate Conditional Amplitude dSTE",
+        "kind": "symbolic_te",
+        "raw_matrix_fn": "phase_4/14_amplitude_dste.py:compute_amplitude_conditional_dste_matrix",
+        "has_ete": true,
+        "has_analytic_significance": false,
+        "connectivity_dir": "phase_4_connectivity",
+        "group_dir": "phase_4_group",
+        "ete_connectivity_dir": "phase_4_ete_connectivity",
+        "ete_group_dir": "phase_4_ete_group",
+        "executed_raw": true,
+        "executed_ete_or_significance": true,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_4_group",
+          "exp_filename": "B_Exp_amplitude_mean.npz",
+          "nov_filename": "B_Nov_amplitude_mean.npz"
+        },
+        "ai_track": false,
+        "ai_stats_dir": "phase_4_statistics",
+        "ai_viz_dir": "phase_4_viz"
+      },
+      "phase_4_raw": {
+        "label": "Phase 4 \u2014 Amplitude dSTE (raw magnitude)",
+        "kind": "symbolic_te",
+        "has_ete": false,
+        "has_analytic_significance": false,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_4_group",
+          "exp_filename": "B_Exp_amplitude_mean.npz",
+          "nov_filename": "B_Nov_amplitude_mean.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_4_statistics",
+        "ai_viz_dir": "phase_4_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_4_statistics",
+          "filename": "H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_4_ete": {
+        "label": "Phase 4 \u2014 Amplitude dSTE (ETE, floor-corrected)",
+        "kind": "symbolic_te",
+        "has_ete": false,
+        "has_analytic_significance": false,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_4_ete_group",
+          "exp_filename": "B_Exp_ete_mean_ete_connectivity.npz",
+          "nov_filename": "B_Nov_ete_mean_ete_connectivity.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_4_ete_statistics",
+        "ai_viz_dir": "phase_4_ete_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_4_ete_statistics",
+          "filename": "ete_H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_2_ete": {
+        "label": "Phase 2 \u2014 Multivariate dSPTE (ETE, floor-corrected)",
+        "kind": "symbolic_te",
+        "has_ete": false,
+        "has_analytic_significance": false,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_2_ete_group",
+          "exp_filename": "B_Exp_ete_mean_ete_connectivity.npz",
+          "nov_filename": "B_Nov_ete_mean_ete_connectivity.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_2_ete_statistics",
+        "ai_viz_dir": "phase_2_ete_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_2_ete_statistics",
+          "filename": "ete_H1_expert_vs_novice.csv"
+        }
+      }
+    },
+    "output_subdirs": {
+      "roi_signals": "expert-novice/roi_signals",
+      "phase_1_raw": "expert-novice/phase_1_bivariate_dspte/te_raw",
+      "phase_1_connectivity": "expert-novice/phase_1_bivariate_dspte/te_connectivity",
+      "phase_1_codebook": "expert-novice/phase_1_bivariate_dspte/codebook",
+      "phase_1_group": "expert-novice/phase_1_bivariate_dspte/group",
+      "phase_1_statistics": "expert-novice/phase_1_bivariate_dspte/statistics",
+      "phase_1_viz": "expert-novice/phase_1_bivariate_dspte/visualizations",
+      "phase_2_connectivity": "expert-novice/phase_2_multivariate_dspte/te_connectivity",
+      "phase_2_group": "expert-novice/phase_2_multivariate_dspte/group",
+      "phase_2_statistics": "expert-novice/phase_2_multivariate_dspte/statistics",
+      "phase_2_viz": "expert-novice/phase_2_multivariate_dspte/visualizations",
+      "phase_3_connectivity": "expert-novice/phase_3_bimodal_dspte/te_connectivity",
+      "phase_3_group": "expert-novice/phase_3_bimodal_dspte/group",
+      "phase_3_statistics": "expert-novice/phase_3_bimodal_dspte/statistics",
+      "phase_3_viz": "expert-novice/phase_3_bimodal_dspte/visualizations",
+      "phase_4_connectivity": "expert-novice/phase_4_amplitude_dste/te_connectivity",
+      "phase_4_group": "expert-novice/phase_4_amplitude_dste/group",
+      "phase_4_statistics": "expert-novice/phase_4_amplitude_dste/statistics",
+      "phase_4_viz": "expert-novice/phase_4_amplitude_dste/visualizations",
+      "cross_phase": "expert-novice/cross_phase_comparison",
+      "phase_4_ete_connectivity": "expert-novice/phase_4_amplitude_dste/ete_connectivity",
+      "phase_4_ete_group": "expert-novice/phase_4_amplitude_dste/ete_group",
+      "phase_4_ete_statistics": "expert-novice/phase_4_amplitude_dste/ete_statistics",
+      "phase_4_ete_viz": "expert-novice/phase_4_amplitude_dste/ete_visualizations",
+      "phase_2_ete_connectivity": "expert-novice/phase_2_multivariate_dspte/ete_connectivity",
+      "phase_2_ete_group": "expert-novice/phase_2_multivariate_dspte/ete_group",
+      "phase_2_ete_statistics": "expert-novice/phase_2_multivariate_dspte/ete_statistics",
+      "phase_2_ete_viz": "expert-novice/phase_2_multivariate_dspte/ete_visualizations",
+      "gc_significance": "expert-novice/gc_significance",
+      "cross_method_significance": "expert-novice/cross_method_significance",
+      "gc_ai_statistics": "expert-novice/gc_significance/ai_statistics",
+      "gc_ai_viz": "expert-novice/gc_significance/ai_visualizations",
+      "phase_2_ai_statistics": "expert-novice/phase_2_multivariate_dspte/ai_statistics",
+      "phase_2_ai_viz": "expert-novice/phase_2_multivariate_dspte/ai_visualizations",
+      "dummy_method_group": "expert-novice/_dummy_method_10_12_proof/group",
+      "dummy_method_ai_statistics": "expert-novice/_dummy_method_10_12_proof/ai_statistics",
+      "dummy_method_ai_viz": "expert-novice/_dummy_method_10_12_proof/ai_visualizations"
+    }
+  },
+  "limitations": [
+    "One seed per graph; these are diagnostic examples, not power/FPR estimates.",
+    "ROI input only; no Stage B, HRF, optical, spatial or physiological simulation.",
+    "Known structural graph does not specify exact TE after Hilbert, quantization and compression.",
+    "Reported ETE p-values are from the existing fixed-selected-lag method and are not selection-corrected."
+  ],
+  "binary_sanity": {
+    "population_forward_nats": 0.6931471805599453,
+    "population_reverse_nats": 0.0,
+    "estimated_forward_nats": 0.6930834535650552,
+    "estimated_reverse_nats": 0.00016308912624319423,
+    "estimated_conditional_nats": 0.6927857500513659,
+    "no_conditioner_matches_bivariate": true,
+    "scope": "Counting estimator only; bypasses Hilbert, NG and PCA."
+  },
+  "pca_sign_probe": {
+    "partitions_equivalent_up_to_relabeling": false,
+    "contingency_positive_vs_negative_scores": [
+      [
+        0,
+        0,
+        61,
+        190
+      ],
+      [
+        0,
+        19,
+        40,
+        0
+      ],
+      [
+        61,
+        40,
+        0,
+        0
+      ],
+      [
+        190,
+        0,
+        0,
+        0
+      ]
+    ],
+    "scope": "Diagnostic counterexample using an illustrative codebook."
+  },
+  "saved_missing_roi_audit": [
+    {
+      "file": "outputs/stage_e_transfer_entropy/expert-novice/phase_4_amplitude_dste/te_connectivity/sub-R11_amplitude_dste_connectivity.npz",
+      "valid_rois": [
+        "LPFC",
+        "CPFC",
+        "RPFC"
+      ],
+      "unavailable_connections": 14,
+      "windows": 9,
+      "unavailable_entries": 126,
+      "unavailable_entries_stored_as_zero": 126
+    },
+    {
+      "file": "outputs/stage_e_transfer_entropy/expert-novice/phase_4_amplitude_dste/te_connectivity/sub-R2_amplitude_dste_connectivity.npz",
+      "valid_rois": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1"
+      ],
+      "unavailable_connections": 8,
+      "windows": 8,
+      "unavailable_entries": 64,
+      "unavailable_entries_stored_as_zero": 64
+    }
+  ],
+  "cached_study_first_window_diagnostics": [
+    {
+      "subject": "A1",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-A1_roi_signals.npz",
+      "first_trial_start_seconds": 68.96,
+      "pc1_evr_min_median_max": [
+        0.34162400174870894,
+        0.5171678008010689,
+        0.781273723463535
+      ],
+      "pairs_below_60pct_evr": 18,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.27672256732079864
+    },
+    {
+      "subject": "A2",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-A2_roi_signals.npz",
+      "first_trial_start_seconds": 124.96,
+      "pc1_evr_min_median_max": [
+        0.4729651978202023,
+        0.6571373827368665,
+        0.8819894194339055
+      ],
+      "pairs_below_60pct_evr": 6,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.2447031316004163
+    },
+    {
+      "subject": "R7",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R7_roi_signals.npz",
+      "first_trial_start_seconds": 99.96,
+      "pc1_evr_min_median_max": [
+        0.5244880108431804,
+        0.5539039984252262,
+        0.723693644948245
+      ],
+      "pairs_below_60pct_evr": 14,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.2932832321970047
+    },
+    {
+      "subject": "R8",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R8_roi_signals.npz",
+      "first_trial_start_seconds": 67.96,
+      "pc1_evr_min_median_max": [
+        0.2728184439759611,
+        0.5619178069224238,
+        0.9009428641645628
+      ],
+      "pairs_below_60pct_evr": 18,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.3385361761845545
+    },
+    {
+      "subject": "R9",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R9_roi_signals.npz",
+      "first_trial_start_seconds": 155.98,
+      "pc1_evr_min_median_max": [
+        0.5574354937770934,
+        0.6396809564427386,
+        0.6851589912462149
+      ],
+      "pairs_below_60pct_evr": 6,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.33391240736038164
+    },
+    {
+      "subject": "R11",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R11_roi_signals.npz",
+      "first_trial_start_seconds": 135.96,
+      "pc1_evr_min_median_max": [
+        0.6663233044542525,
+        0.9134078934106754,
+        0.9470823619653638
+      ],
+      "pairs_below_60pct_evr": 0,
+      "pairs": 6,
+      "ng_k0": 4,
+      "ng_ndis": 0.2741793126012229
+    },
+    {
+      "subject": "R12",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R12_roi_signals.npz",
+      "first_trial_start_seconds": 60.96,
+      "pc1_evr_min_median_max": [
+        0.4235400090617411,
+        0.5200311812215817,
+        0.5950013761580207
+      ],
+      "pairs_below_60pct_evr": 20,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.2873951596210378
+    },
+    {
+      "subject": "R1",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R1_roi_signals.npz",
+      "first_trial_start_seconds": 84.96,
+      "pc1_evr_min_median_max": [
+        0.47041509025765976,
+        0.5666594725622667,
+        0.6726540588105497
+      ],
+      "pairs_below_60pct_evr": 16,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.2989881070325133
+    },
+    {
+      "subject": "R2",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R2_roi_signals.npz",
+      "first_trial_start_seconds": 78.96,
+      "pc1_evr_min_median_max": [
+        0.519192993291035,
+        0.6938648269875094,
+        0.8977883559673263
+      ],
+      "pairs_below_60pct_evr": 6,
+      "pairs": 12,
+      "ng_k0": 4,
+      "ng_ndis": 0.1994859605664946
+    },
+    {
+      "subject": "R3",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R3_roi_signals.npz",
+      "first_trial_start_seconds": 117.96,
+      "pc1_evr_min_median_max": [
+        0.4916907358146915,
+        0.6251748146912108,
+        0.770992717644557
+      ],
+      "pairs_below_60pct_evr": 8,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.31256828065153464
+    },
+    {
+      "subject": "R4",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R4_roi_signals.npz",
+      "first_trial_start_seconds": 84.96,
+      "pc1_evr_min_median_max": [
+        0.35531262553863247,
+        0.4265153922494032,
+        0.5901827800027217
+      ],
+      "pairs_below_60pct_evr": 20,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.343040051669554
+    },
+    {
+      "subject": "R5",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R5_roi_signals.npz",
+      "first_trial_start_seconds": 101.96,
+      "pc1_evr_min_median_max": [
+        0.5144238319311127,
+        0.591101769282198,
+        0.8833127768825099
+      ],
+      "pairs_below_60pct_evr": 10,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.21237921078656283
+    },
+    {
+      "subject": "R6",
+      "roi_names": [
+        "LPFC",
+        "CPFC",
+        "RPFC",
+        "LM1",
+        "SMA"
+      ],
+      "roi_cache": "outputs/stage_d_granger/linear_gc/expert-novice/roi_signals/sub-R6_roi_signals.npz",
+      "first_trial_start_seconds": 112.96,
+      "pc1_evr_min_median_max": [
+        0.5100995337091033,
+        0.5887303323643232,
+        0.7740082546979423
+      ],
+      "pairs_below_60pct_evr": 10,
+      "pairs": 20,
+      "ng_k0": 4,
+      "ng_ndis": 0.25171794563418354
+    }
+  ],
+  "scenarios": {
+    "independent_white": {
+      "generator": {
+        "self_coefficient": 0.0,
+        "edges": []
+      },
+      "metadata": {
+        "k0": 4,
+        "nDis": 0.35663118329067306,
+        "tau_list": [
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "n_pairs_fallback": 0,
+        "n_pairs_total": 20,
+        "mean_sparsity_pct": 0.10141341145833334,
+        "mean_count_occupied": 5.208012275779585,
+        "conditioning_mode": "pca_1pc"
+      },
+      "pc1_evr_min_median_max": [
+        0.17803587258272172,
+        0.17947537649682427,
+        0.18702957772198076
+      ],
+      "raw_mean_nats": 0.09478593987487174,
+      "ete_mean_nats": 0.02246629856609327,
+      "p_below_005_count": 19,
+      "zero_p_count": 6,
+      "existing_method_bh_rejections": 19,
+      "existing_method_bh_true_edges": 0,
+      "existing_method_bh_non_edges": 19,
+      "true_edge_estimates": []
+    },
+    "independent_ar": {
+      "generator": {
+        "self_coefficient": 0.8,
+        "edges": []
+      },
+      "metadata": {
+        "k0": 4,
+        "nDis": 0.3124539197968894,
+        "tau_list": [
+          4,
+          4,
+          4,
+          3,
+          4
+        ],
+        "n_pairs_fallback": 0,
+        "n_pairs_total": 20,
+        "mean_sparsity_pct": 0.15788932291666669,
+        "mean_count_occupied": 5.555128455537347,
+        "conditioning_mode": "pca_1pc"
+      },
+      "pc1_evr_min_median_max": [
+        0.24433607375756253,
+        0.25004104614774486,
+        0.25280525712578583
+      ],
+      "raw_mean_nats": 0.0898272423958041,
+      "ete_mean_nats": 0.021894389461237722,
+      "p_below_005_count": 20,
+      "zero_p_count": 2,
+      "existing_method_bh_rejections": 20,
+      "existing_method_bh_true_edges": 0,
+      "existing_method_bh_non_edges": 20,
+      "true_edge_estimates": []
+    },
+    "one_edge": {
+      "generator": {
+        "self_coefficient": 0.8,
+        "edges": [
+          [
+            0,
+            1,
+            25,
+            0.8
+          ]
+        ]
+      },
+      "metadata": {
+        "k0": 4,
+        "nDis": 0.3051656338440772,
+        "tau_list": [
+          4,
+          8,
+          4,
+          3,
+          4
+        ],
+        "n_pairs_fallback": 0,
+        "n_pairs_total": 20,
+        "mean_sparsity_pct": 0.20939257812499998,
+        "mean_count_occupied": 5.956827078676294,
+        "conditioning_mode": "pca_1pc"
+      },
+      "pc1_evr_min_median_max": [
+        0.24433607375756253,
+        0.3017866899691547,
+        0.3068145284976025
+      ],
+      "raw_mean_nats": 0.0864639895160467,
+      "ete_mean_nats": 0.021165044295604257,
+      "p_below_005_count": 18,
+      "zero_p_count": 3,
+      "existing_method_bh_rejections": 18,
+      "existing_method_bh_true_edges": 1,
+      "existing_method_bh_non_edges": 17,
+      "true_edge_estimates": [
+        {
+          "source": 0,
+          "target": 1,
+          "true_lag_samples": 25,
+          "raw_nats": 0.10879125544002173,
+          "reverse_raw_nats": 0.09753067017108136,
+          "selected_lag_samples": 25,
+          "ete_nats": 0.06166908957395353
+        }
+      ]
+    },
+    "common_driver": {
+      "generator": {
+        "self_coefficient": 0.8,
+        "edges": [
+          [
+            0,
+            1,
+            25,
+            0.8
+          ],
+          [
+            0,
+            2,
+            25,
+            0.8
+          ]
+        ]
+      },
+      "metadata": {
+        "k0": 4,
+        "nDis": 0.32898012588483755,
+        "tau_list": [
+          4,
+          8,
+          8,
+          3,
+          4
+        ],
+        "n_pairs_fallback": 0,
+        "n_pairs_total": 20,
+        "mean_sparsity_pct": 0.29477604166666665,
+        "mean_count_occupied": 6.693748725720633,
+        "conditioning_mode": "pca_1pc"
+      },
+      "pc1_evr_min_median_max": [
+        0.24986793322042689,
+        0.30416333738025647,
+        0.5138827046983938
+      ],
+      "raw_mean_nats": 0.08172442422768153,
+      "ete_mean_nats": 0.02337253364854581,
+      "p_below_005_count": 18,
+      "zero_p_count": 7,
+      "existing_method_bh_rejections": 17,
+      "existing_method_bh_true_edges": 2,
+      "existing_method_bh_non_edges": 15,
+      "true_edge_estimates": [
+        {
+          "source": 0,
+          "target": 1,
+          "true_lag_samples": 25,
+          "raw_nats": 0.09727970647348733,
+          "reverse_raw_nats": 0.08619403217485437,
+          "selected_lag_samples": 25,
+          "ete_nats": 0.06005179555893382
+        },
+        {
+          "source": 0,
+          "target": 2,
+          "true_lag_samples": 25,
+          "raw_nats": 0.11164692458594805,
+          "reverse_raw_nats": 0.09031878527889152,
+          "selected_lag_samples": 25,
+          "ete_nats": 0.07187545181188862
+        }
+      ]
+    },
+    "chain": {
+      "generator": {
+        "self_coefficient": 0.8,
+        "edges": [
+          [
+            0,
+            1,
+            25,
+            0.8
+          ],
+          [
+            1,
+            2,
+            25,
+            0.8
+          ]
+        ]
+      },
+      "metadata": {
+        "k0": 4,
+        "nDis": 0.30308846386524796,
+        "tau_list": [
+          4,
+          8,
+          12,
+          3,
+          4
+        ],
+        "n_pairs_fallback": 0,
+        "n_pairs_total": 20,
+        "mean_sparsity_pct": 0.28244921875,
+        "mean_count_occupied": 6.685826330840376,
+        "conditioning_mode": "pca_1pc"
+      },
+      "pc1_evr_min_median_max": [
+        0.24986793322042689,
+        0.3162356902406207,
+        0.3500271741145976
+      ],
+      "raw_mean_nats": 0.08336814453913824,
+      "ete_mean_nats": 0.024663638382039468,
+      "p_below_005_count": 18,
+      "zero_p_count": 3,
+      "existing_method_bh_rejections": 18,
+      "existing_method_bh_true_edges": 2,
+      "existing_method_bh_non_edges": 16,
+      "true_edge_estimates": [
+        {
+          "source": 0,
+          "target": 1,
+          "true_lag_samples": 25,
+          "raw_nats": 0.10635531810558192,
+          "reverse_raw_nats": 0.09134108790359989,
+          "selected_lag_samples": 24,
+          "ete_nats": 0.06463201404850574
+        },
+        {
+          "source": 1,
+          "target": 2,
+          "true_lag_samples": 25,
+          "raw_nats": 0.1287864435283829,
+          "reverse_raw_nats": 0.0741258629726498,
+          "selected_lag_samples": 24,
+          "ete_nats": 0.09145084392836389
+        }
+      ]
+    }
+  },
+  "lag_selection_probe": {
+    "pair": [
+      0,
+      1
+    ],
+    "selected_lag_samples": 224,
+    "n_surrogates": 99,
+    "searched_lags": 300,
+    "observed_raw_nats": 0.09364224110139646,
+    "plus_one_p_fixed_selected_lag": 0.01,
+    "plus_one_p_repeat_max_search": 0.59,
+    "scope": "Same 99 shifts for both nulls; codebook/PCA held fixed. Single pair only; not a complete conditional-null validation."
+  }
+}
