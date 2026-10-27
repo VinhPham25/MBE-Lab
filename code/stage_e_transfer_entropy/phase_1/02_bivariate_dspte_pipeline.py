@@ -327,7 +327,8 @@ def extract_connectivity_vector(
             )
 
     # Expand to canonical 5×5 layout
-    EC_full = np.zeros((_N_CANONICAL, _N_CANONICAL), dtype=float)
+    EC_full = np.full((_N_CANONICAL, _N_CANONICAL), np.nan, dtype=float)
+    np.fill_diagonal(EC_full, 0.0)
     for i_v, roi_i in enumerate(roi_names):
         for j_v, roi_j in enumerate(roi_names):
             if roi_i != roi_j:

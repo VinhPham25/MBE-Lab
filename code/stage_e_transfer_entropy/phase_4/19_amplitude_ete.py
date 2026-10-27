@@ -188,6 +188,12 @@ def _save_subject_amplitude_ete_npz(
                 arr = np.empty((20, 0), dtype=np.float64)
             save_dict[f"{trial_id}_{key}"] = arr
 
+        validity = [np.isfinite(trial_wins[w]["p_value"]) for w in win_ids]
+        save_dict[f"{trial_id}_valid_edge_mask"] = (np.column_stack(validity)
+                if validity else np.empty((20, 0), dtype=bool))
+        save_dict[f"{trial_id}_conditioning_metadata_json"] = np.array(json.dumps(
+            [trial_wins[w].get("conditioning_metadata", {}) for w in win_ids]))
+
     save_dict["subject_id"] = np.array(subject_id)
     save_dict["group"] = np.array(group)
     save_dict["trial_ids"] = np.array(trial_ids)
@@ -195,6 +201,8 @@ def _save_subject_amplitude_ete_npz(
     save_dict["n_trials"] = np.array(len(trial_ids), dtype=int)
     save_dict["roi_names_used"] = np.array(valid_roi_names)
     save_dict["connection_labels"] = np.array(conn_labels)
+    params = dict(params, estimator_revision=utils_te.TE_ESTIMATOR_REVISION,
+                  analysis_config_hash=utils_te.compute_te_analysis_hash(config))
     save_dict["params_json"] = np.array(json.dumps(params))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,11 +213,21 @@ def _save_subject_amplitude_ete_npz(
     )
 
 
-def _load_subject_amplitude_ete_npz(path: Path) -> "dict | None":
+def _load_subject_amplitude_ete_npz(path: Path, config=None) -> "dict | None":
     """Load per-subject Phase 4 ETE .npz into {trial_id: {win_id: {key: vec20}}}."""
     if not path.exists():
         return None
     data = dict(np.load(path, allow_pickle=True))
+    utils_te = _get_utils_te()
+    try:
+        params = json.loads(str(data.get("params_json", "{}")))
+    except (ValueError, TypeError):
+        return None
+    if params.get("estimator_revision") != utils_te.TE_ESTIMATOR_REVISION:
+        return None
+    if config is not None and params.get("analysis_config_hash") != utils_te.compute_te_analysis_hash(config):
+        return None
+
     trial_ids = list(data.get("trial_ids", np.array([])))
     array_keys = [
         "connectivity", "ete_connectivity", "null_mean", "null_std",
@@ -226,6 +244,10 @@ def _load_subject_amplitude_ete_npz(path: Path) -> "dict | None":
                 trial_result[win_id] = {
                     key: data[f"{trial_id}_{key}"][:, i] for key in array_keys
                 }
+        details = json.loads(str(data.get(f"{trial_id}_conditioning_metadata_json", "[]")))
+        for i, win in enumerate(trial_result.values()):
+            win["valid_edge_mask"] = np.isfinite(win["p_value"])
+            win["conditioning_metadata"] = details[i] if i < len(details) else {}
         result[trial_id] = trial_result
     return result
 
@@ -283,8 +305,10 @@ def process_subject_amplitude_ete(
         logger.info(
             "process_subject_amplitude_ete [%s]: cache hit -> %s", subject_id, out_path,
         )
-        cached = _load_subject_amplitude_ete_npz(out_path)
-        return cached if cached is not None else {}
+        cached = _load_subject_amplitude_ete_npz(out_path, config=config)
+        if cached is not None:
+            return cached
+        logger.info("Obsolete estimator/configuration cache; recomputing %s", out_path)
 
     t0_subj = time.perf_counter()
     conn_labels = utils_te.get_connection_labels()
@@ -364,6 +388,17 @@ def process_subject_amplitude_ete(
                 "delays": pipeline_mod.extract_connectivity_vector(
                     matrices["delay"].astype(float), valid_roi_names
                 ),
+            }
+
+            per_trial[trial_id][win_id]["valid_edge_mask"] = np.isfinite(per_trial[trial_id][win_id]["p_value"])
+            per_trial[trial_id][win_id]["conditioning_metadata"] = {
+                "roi_names": list(valid_roi_names),
+                "pairs": {f"{src},{tgt}": {
+                    "conditioner_roi_names": info["conditioner_roi_names"],
+                    "table_shape": info["table_shape"],
+                    "n_conditioners": info["n_conditioners"],
+                    "invalid_reason": info["invalid_reason"] or meta["pair_meta"].get((src, tgt), {}).get("invalid_reason"),
+                } for (src, tgt), info in meta["raw_metadata"].get("pair_diagnostics", {}).items()},
             }
 
         logger.info(

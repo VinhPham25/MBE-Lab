@@ -1,129 +1,16 @@
-"""
-Stage E — Section 10: Effective Transfer Entropy (ETE) Surrogate Core.
+"""Effective symbolic conditional TE with matched observed/surrogate lag searches.
 
-**Method-agnostic.**  This module is shared, unmodified, by Phase 2
-(``phase_2/12_multivariate_ete.py``, WIRE ONLY this pass) and Phase 4
-(``phase_4/19_amplitude_ete.py``, RUN NOW this pass).  Adding a 3rd symbolic
-method later should require zero changes here — only a new thin wiring file
-that supplies a different ``raw_compute_fn`` callback.
+The raw pipeline fits source/target symbols and PCA-score quantizers once per
+window and preserves every pair's complete conditioner list. ETE reuses that
+representation for observed and source-shift null maxima over the same lags and
+common target times. ETE subtracts the maximum-null mean (or median); p-values
+use the finite-sample plus-one correction. Shifts exclude the searched lag range
+plus a near-zero margin. This source-shift null is empirically calibrated, not
+an exact conditional-randomization test for arbitrary dependent conditioners.
 
-Motivation
-----------
-Raw amplitude/phase dSTE/dSPTE (Sections 7-9) has a non-zero floor even in
-the complete absence of true directed coupling: any finite-sample
-frequency-count TE estimator is upward-biased (Marschinski & Kantz, 2002),
-and residual shared/background structure inflates the apparent value
-further.  The standard correction in the EEG/fNIRS connectivity literature
-(e.g. TRENTOOL — Lindner et al., 2011) is a **circular-shift surrogate
-test**:
-
-    ETE = TE_raw - TE_surrogate_floor
-
-where ``TE_surrogate_floor`` is the mean (or median) TE computed on many
-realisations of the source symbol sequence with its temporal structure
-destroyed via a circular (wrap-around) shift, while preserving:
-  - the exact marginal symbol distribution of the source (a shuffle would
-    not; a shift does, since it is just a re-indexing), and
-  - the full temporal structure of the target and conditioning channels
-    (only the source-target *relationship* is what should be nulled).
-
-A circular shift (rather than a full random permutation) is the standard
-choice for this exact reason: it destroys the *specific temporal
-alignment* between X and Y that the TE statistic is sensitive to, while
-leaving X's own autocorrelation structure intact — a full shuffle would
-additionally destroy X's autocorrelation, which is not what is being
-tested (Lindner et al., 2011, TRENTOOL).
-
-**Fixed-lag convention.**  ``compute_pair_ete`` takes the already-known
-optimal lag ``u_opt`` (from the real-data multidelay search) and does
-**not** re-search ``argmax`` over lags on every surrogate.  This is the
-standard surrogate-testing convention: it tests whether the data-selected
-statistic exceeds chance at that *specific* lag, avoiding the upward bias
-that maximising over ``u_max`` independent lags on each of 500 null
-realisations would otherwise introduce (the null distribution of a
-max-over-lags statistic is stochastically larger than the null distribution
-at a single fixed lag).
-
-**PCA-conditioning design (2026-08-30 fix; supersedes the 2026-08-29 design
-below the researcher originally confirmed).**
-The raw pipelines (``compute_multivariate_dspte_matrix`` /
-``compute_amplitude_conditional_dste_matrix``) may PCA-compress the
-``n_z`` conditioning ROIs into a single composite symbol sequence before
-calling ``compute_conditional_dspte_at_lag`` (``phase_*.conditional_pca.
-enabled``). A Stage 1 diagnostic (2026-08-30, at the final selected Phase 2
-configuration) found that at the configuration actually used for results,
-100% of the 20 directed pairs across every subject/trial/window used this
-genuine multivariate PCA conditioning (0% bivariate sparsity fallback) —
-so conditioning every surrogate on anything other than that exact
-composite would silently invalidate the ETE null for essentially every
-pair, not just an edge case.
-
-The Section 10.2 additive metadata contract therefore now also exposes the
-PCA-compressed composite itself, per pair, per window
-(``z_composite_per_pair``), plus a ``conditioning_config_hash`` tag
-identifying the exact parameter set used to build it (see
-``utils_te.compute_conditioning_config_hash``). ``compute_pair_ete``
-conditions every surrogate recomputation on this **exact stored composite**
-for pairs where it is available — never reconstructing it from raw
-per-ROI symbols and never recomputing PCA — reusing the identical,
-unchanged composite across the observed (non-surrogate) recompute and all
-``n_surrogates`` circular-shift realisations (only ``S_x`` is shifted; the
-composite, like ``S_y``, is untouched by the surrogate procedure and would
-be identical if recomputed anyway).
-
-For a pair/window where ``z_composite_per_pair`` has no entry, there are
-exactly two possible reasons, and this module distinguishes them via the
-per-pair ``z_composite_source`` diagnostic (see ``compute_pair_ete``'s
-return value and ``compute_symbolic_ete_matrix``'s per-pair metadata) —
-deliberately a *different* field from ``pca_consistency_ratio`` below, so
-"the real pipeline used bivariate for this pair" is never conflated with
-"no valid stored composite was found":
-  1. ``'real_pipeline_bivariate'`` — the real pipeline itself
-     majority-fell-back to bivariate TE for that specific pair (the
-     existing sparsity-fallback safety net inside
-     ``compute_conditional_dspte_at_lag`` fired for most lags). ETE then
-     also conditions on nothing (``S_z_list=[]``, bivariate) — the same
-     graceful-degradation path the raw pipeline uses, preserved unchanged.
-  2. ``'raw_compute_fn_missing_key'`` — the ``raw_compute_fn`` supplied
-     does not (yet) populate ``z_composite_per_pair``/
-     ``conditioning_config_hash`` at all (e.g. a future 3rd symbolic method
-     that hasn't added the Stage 2 additive keys). ETE falls back to
-     bivariate for backward compatibility rather than erroring, since this
-     is a purely additive contract.
-A **hash mismatch** (a ``conditioning_config_hash`` present in the
-metadata but different from what the current run's config/k0 would
-produce) is treated differently from either of the above: it indicates a
-stored composite computed under different parameters is being reused
-across a config change, which is a correctness bug, not a graceful
-degradation case — ``compute_symbolic_ete_matrix`` raises a ``ValueError``
-immediately rather than silently reusing it.
-
-With this fix, ``raw_te`` recomputed by ``compute_pair_ete`` for a pair
-using the stored composite is expected to match the original
-PCA-conditioned ``EC_matrix`` value for that pair almost exactly
-(``pca_consistency_ratio`` ≈ 1.0 — see the per-pair metadata), because it
-is now built from literally the same ``(S_x, S_y, [z_composite])`` inputs
-at the same lag ``u_opt`` and the same ``k0`` that produced the original
-value — not from a different, mismatched-dimensionality conditioning set.
-
-References
-----------
-Marschinski, R., & Kantz, H. (2002). Analysing the information flow between
-financial time series. European Physical Journal B, 30(2), 275-281.
-doi:10.1140/epjb/e2002-00379-2
-
-Lindner, M., Vicente, R., Priesemann, V., & Wibral, M. (2011). TRENTOOL: a
-Matlab open source toolbox to analyse information flow in time series data
-with transfer entropy. BMC Neuroscience, 12, 119.
-doi:10.1186/1471-2202-12-119
-
-See ``13_gc_significance.py`` for the GC-native analytic equivalent
-(Geweke, 1982) — GC has no discrete symbol sequence to shift, so it uses a
-chi-squared/F asymptotic test on the VAR exclusion restriction instead of a
-surrogate distribution.  Both plug into the same higher-level significance
-registry (``config.yaml: stage_e_transfer_entropy.significance_methods``)
-via the shared contract: every method produces ``(B_Exp, B_Nov)``
-mean-connectivity arrays plus a per-connection significance annotation.
+Unavailable ROIs and unsupported probability tables stay NaN with validity masks.
+No surrogate or observed calculation silently drops conditioning. Historical
+single-composite metadata is insufficient and must be recomputed.
 """
 
 from __future__ import annotations
@@ -251,160 +138,81 @@ def generate_circular_shift_surrogate(
 # ===========================================================================
 
 def compute_pair_ete(
-    S_x: np.ndarray,
-    S_y: np.ndarray,
-    S_z_list: "list[np.ndarray]",
-    u_opt: int,
-    k0: int,
-    ete_params: dict,
-    sparsity_threshold: float = 0.95,
-    seed: Optional[int] = None,
+    S_x: np.ndarray, S_y: np.ndarray, S_z_list: "list[np.ndarray]",
+    u_opt: int, k0: int, ete_params: dict, sparsity_threshold: float = 0.95,
+    seed: Optional[int] = None, u_max: Optional[int] = None,
 ) -> dict:
+    """Compare observed and source-shift surrogate maxima over identical lags.
+
+    A caller doing a lag search must pass its complete u_max. Omitting u_max
+    explicitly requests a prespecified single-lag test, retained for direct API
+    users. The window API always supplies the complete configured search range.
+    Score quantizers/conditioners are held fixed. This source-shift null still
+    requires empirical calibration, especially for dependent conditioners.
     """
-    Compute Effective Transfer Entropy (ETE) for one directed pair at a
-    fixed, already-known optimal lag.
-
-    Steps (Section 10.4):
-      (a) Recompute ``raw_te`` via ``compute_conditional_dspte_at_lag()`` as
-          a consistency check (see module docstring). When the caller
-          passes the exact stored PCA composite for this pair (Section
-          10.2's ``z_composite_per_pair``), this recomputed value is
-          expected to match the caller's original ``EC_matrix`` entry for
-          that pair almost exactly (``pca_consistency_ratio`` ≈ 1.0,
-          diagnosed one level up in ``compute_symbolic_ete_matrix``), since
-          it is built from the identical ``(S_x, S_y, S_z_list)`` inputs at
-          the same lag ``u_opt`` and ``k0``.
-      (b) Generate ``n_surrogates`` circularly-shifted copies of ``S_x``.
-      (c) Recompute ``compute_conditional_dspte_at_lag`` per surrogate
-          (``S_y``, ``S_z_list``, ``u_opt``, ``k0`` unchanged — only ``S_x``
-          varies).
-      (d) ``ete = raw_te - null_mean``; ``p_value`` = one-sided fraction of
-          the null distribution ``>= raw_te``; ``z_score`` standardises
-          ``raw_te`` against the null distribution.
-
-    Parameters
-    ----------
-    S_x, S_y : np.ndarray, shape (T',), dtype int
-        Source / target symbol sequences (already lagged internally by
-        ``compute_conditional_dspte_at_lag``, not pre-shifted here).
-    S_z_list : list of np.ndarray, each shape (T',), dtype int
-        Conditioning channel symbol sequence(s), already resolved by the
-        caller (``compute_symbolic_ete_matrix``) per the Section 10.2 fix:
-        either a single-element list containing the exact stored
-        PCA-compressed composite for this pair, or ``[]`` for bivariate
-        (no conditioning) — see module docstring.  This function itself is
-        agnostic to which; it just passes whatever it is given straight
-        through to ``compute_conditional_dspte_at_lag``.
-    u_opt : int
-        Fixed causal lag (samples), taken from the real-data multidelay
-        search.  NOT re-searched per surrogate (see module docstring).
-    k0 : int
-        Shared codebook size (alphabet cardinality).
-    ete_params : dict
-        Resolved ``stage_e_transfer_entropy.<method>.ete`` config sub-block
-        (e.g. ``config['stage_e_transfer_entropy']['phase_4']['ete']``).
-        Keys used: ``n_surrogates``, ``min_shift_fraction``,
-        ``floor_estimator`` ('mean' | 'median'), ``clip_negative`` (bool),
-        ``p_value_alternative`` ('greater' | 'two-sided').
-    sparsity_threshold : float
-        Passed through to ``compute_conditional_dspte_at_lag`` (method's own
-        ``sparsity_fallback_threshold``).
-    seed : int, optional
-        Seed for the surrogate RNG.  Passing the same
-        ``(window, pair, seed)`` triple must reproduce an identical null
-        distribution (Section 10.8 reproducibility smoke test).
-
-    Returns
-    -------
-    dict
-        ``raw_te`` (float), ``null_distribution`` (np.ndarray, shape
-        ``(n_surrogates,)``), ``null_mean`` (float), ``null_std`` (float),
-        ``ete`` (float, signed — not clipped unless ``clip_negative=True``),
-        ``p_value`` (float, one-sided by default), ``z_score`` (float),
-        ``n_surrogates`` (int), ``min_shift`` (int), ``fallback`` (bool —
-        whether the *real* recompute at ``u_opt`` triggered the sparsity
-        fallback), ``sparsity_pct`` (float), ``mean_count_occupied`` (float),
-        ``n_surrogate_fallbacks`` (int — how many of the null realisations
-        also fell back; a high count indicates chronic sparsity, not a
-        surrogate-specific artefact), ``elapsed_s`` (float).
-    """
+    from conditional_te import lag_profiles, at_lag
     t0 = time.perf_counter()
-    multivariate = _get_multivariate_mod()
-
-    S_x = np.asarray(S_x, dtype=int)
-    S_y = np.asarray(S_y, dtype=int)
-    S_z_list = [np.asarray(z, dtype=int) for z in S_z_list]
-
+    S_x = np.asarray(S_x)
+    S_y = np.asarray(S_y)
+    S_z_list = [np.asarray(z) for z in S_z_list]
     n_surrogates = int(ete_params.get("n_surrogates", 500))
-    min_shift_fraction = float(ete_params.get("min_shift_fraction", 0.05))
-    floor_estimator = str(ete_params.get("floor_estimator", "mean"))
-    clip_negative = bool(ete_params.get("clip_negative", False))
-    p_value_alternative = str(ete_params.get("p_value_alternative", "greater"))
-
-    T_prime = len(S_x)
-    min_shift = max(1, int(round(min_shift_fraction * T_prime)))
-
-    # ------------------------------------------------------------------
-    # (a) Consistency-check recompute of the real (non-surrogate) TE at u_opt
-    # ------------------------------------------------------------------
-    raw_te, lag_meta = multivariate.compute_conditional_dspte_at_lag(
-        S_x, S_y, S_z_list, u=u_opt, k0=k0, sparsity_threshold=sparsity_threshold,
-    )
-
-    # ------------------------------------------------------------------
-    # (b), (c) Surrogate loop
-    # ------------------------------------------------------------------
+    if n_surrogates < 1:
+        raise ValueError("At least one surrogate is required.")
+    if ete_params.get("floor_estimator", "mean") not in ("mean", "median"):
+        raise ValueError("floor_estimator must be mean or median.")
+    alternative = ete_params.get("p_value_alternative", "greater")
+    if alternative not in ("greater", "two-sided"):
+        raise ValueError("Unsupported p-value alternative.")
+    lags = list(range(1, u_max + 1)) if u_max is not None else [u_opt]
+    profile = lag_profiles(S_x, S_y, S_z_list, k0, lags)[0]
+    # Prevent the searched lags from undoing the source shift. The additional
+    # configured margin also separates the surrogate from near-zero shifts.
+    margin = max(1, int(round(float(ete_params.get("min_shift_fraction", .05)) * len(S_x))))
+    min_shift = max(lags) + margin
+    valid = bool(np.isfinite(profile).all()) and 2 * min_shift < len(S_x)
+    reason = ("insufficient_joint_table_samples" if not np.isfinite(profile).all()
+              else "insufficient_source_shift_range" if not valid else None)
+    if not valid:
+        return {"raw_te": float("nan"), "ete": float("nan"),
+                "p_value": float("nan"), "null_mean": float("nan"),
+                "null_std": float("nan"), "z_score": float("nan"),
+                "null_distribution": np.full(n_surrogates, np.nan),
+                "n_surrogates": n_surrogates, "min_shift": min_shift,
+                "valid": False, "invalid_reason": reason, "fallback": False,
+                "n_surrogate_fallbacks": 0, "elapsed_s": time.perf_counter() - t0}
+    raw_te = float(profile.max())
+    optimal_delay = lags[int(np.argmax(profile))]
+    crop = max(lags) - optimal_delay
+    _, lag_meta = at_lag(S_x[crop:], S_y[crop:], [z[crop:] for z in S_z_list], optimal_delay, k0)
     rng = np.random.default_rng(seed)
-    null_distribution = np.empty(n_surrogates, dtype=np.float64)
-    n_surrogate_fallbacks = 0
-
-    for i in range(n_surrogates):
-        S_x_surr = generate_circular_shift_surrogate(S_x, min_shift=min_shift, rng=rng)
-        te_surr, surr_meta = multivariate.compute_conditional_dspte_at_lag(
-            S_x_surr, S_y, S_z_list, u=u_opt, k0=k0,
-            sparsity_threshold=sparsity_threshold,
-        )
-        null_distribution[i] = te_surr
-        if surr_meta.get("fallback"):
-            n_surrogate_fallbacks += 1
-
-    # ------------------------------------------------------------------
-    # (d) ETE, p-value, z-score
-    # ------------------------------------------------------------------
-    null_mean = float(np.mean(null_distribution))
-    null_std = float(np.std(null_distribution, ddof=1)) if n_surrogates > 1 else 0.0
-    floor = null_mean if floor_estimator == "mean" else float(np.median(null_distribution))
-
+    shifts = rng.integers(min_shift, len(S_x) - min_shift + 1, size=n_surrogates)
+    unique, inverse = np.unique(shifts, return_inverse=True)
+    sources = S_x[(np.arange(len(S_x))[None, :] - unique[:, None]) % len(S_x)]
+    null_profiles = lag_profiles(sources, S_y, S_z_list, k0, lags)
+    null_distribution = null_profiles.max(axis=1)[inverse]
+    null_mean = float(null_distribution.mean())
+    null_std = float(null_distribution.std(ddof=1)) if n_surrogates > 1 else 0.0
+    floor = null_mean if ete_params.get("floor_estimator", "mean") == "mean" else float(np.median(null_distribution))
     ete = raw_te - floor
-    if clip_negative:
-        ete = max(0.0, ete)
-
-    if p_value_alternative == "greater":
-        p_value = float(np.mean(null_distribution >= raw_te))
+    if ete_params.get("clip_negative", False):
+        ete = max(0., ete)
+    if alternative == "greater":
+        extreme = np.count_nonzero(null_distribution >= raw_te)
     else:
-        centred_obs = abs(raw_te - null_mean)
-        p_value = float(np.mean(np.abs(null_distribution - null_mean) >= centred_obs))
+        extreme = np.count_nonzero(np.abs(null_distribution - null_mean) >= abs(raw_te - null_mean))
+    return {"raw_te": raw_te, "ete": float(ete),
+            "p_value": float((extreme + 1) / (n_surrogates + 1)),
+            "null_mean": null_mean, "null_std": null_std,
+            "z_score": (raw_te - null_mean) / null_std if null_std > 1e-12 else float("nan"),
+            "null_distribution": null_distribution,
+            "n_surrogates": n_surrogates, "min_shift": min_shift,
+            "valid": True, "invalid_reason": None, "fallback": False,
+            "n_surrogate_fallbacks": 0, "sparsity_pct": lag_meta["sparsity_pct"],
+            "mean_count_occupied": lag_meta["mean_count_occupied"],
+            "optimal_delay": optimal_delay, "searched_lags": lags,
+            "null_statistic": "max_over_lags" if u_max is not None else "prespecified_lag",
+            "elapsed_s": time.perf_counter() - t0}
 
-    z_score = float((raw_te - null_mean) / null_std) if null_std > 1e-12 else float("nan")
-
-    elapsed_s = time.perf_counter() - t0
-
-    return {
-        "raw_te": float(raw_te),
-        "null_distribution": null_distribution,
-        "null_mean": null_mean,
-        "null_std": null_std,
-        "ete": float(ete),
-        "p_value": p_value,
-        "z_score": z_score,
-        "n_surrogates": n_surrogates,
-        "min_shift": min_shift,
-        "fallback": bool(lag_meta.get("fallback", False)),
-        "sparsity_pct": float(lag_meta.get("sparsity_pct", float("nan"))),
-        "mean_count_occupied": float(lag_meta.get("mean_count_occupied", float("nan"))),
-        "n_surrogate_fallbacks": n_surrogate_fallbacks,
-        "elapsed_s": elapsed_s,
-    }
 
 
 def compute_symbolic_ete_matrix(
@@ -414,56 +222,13 @@ def compute_symbolic_ete_matrix(
     roi_names: "Optional[list[str]]" = None,
     method_key: str = "phase_4",
 ) -> tuple[dict, dict]:
-    """
-    Compute the full ETE-corrected connectivity matrix for one window.
+    """Compute raw/ETE matrices for one window using an identical lag search.
 
-    Method-agnostic: takes any ``raw_compute_fn`` matching the Section
-    9/10.2 metadata contract — i.e. callable as
-    ``raw_compute_fn(window_data, config, roi_names) -> (EC_matrix,
-    delay_matrix, metadata)`` where ``metadata`` includes the Section 10.2
-    additive keys (``symbol_seqs``, ``valid_indices``, ``codebook``).
-
-    Calls ``raw_compute_fn`` exactly **once** per window (the expensive
-    symbolisation + multidelay search happens only once, not once per
-    surrogate — this is what keeps the ``O(n_surrogates)`` scaling from
-    Section 10.8(d) limited to the per-pair single-lag recompute, not the
-    full window pipeline), then loops the ``n_valid * (n_valid - 1)`` pairs
-    calling ``compute_pair_ete()`` at ``u_opt = delay_matrix[src, tgt]``.
-
-    Parameters
-    ----------
-    raw_compute_fn : callable
-        Either ``compute_multivariate_dspte_matrix`` (Phase 2, bound to a fixed
-        ``taus`` via a closure/partial by the caller — see
-        ``phase_2/12_multivariate_ete.py``) or
-        ``compute_amplitude_conditional_dste_matrix`` (Phase 4, used
-        directly — its signature already matches).
-    window_data : np.ndarray, shape (n_rois, T_win)
-        Raw window data in whatever domain ``raw_compute_fn`` expects
-        (broadband HbO for Phase 4; pre-filtered Hilbert phase for Phase 2).
-    config : dict
-        Parsed config.yaml.
-    roi_names : list of str, optional
-        Human-readable ROI names, same order as ``window_data`` rows.
-    method_key : str
-        Key into ``config['stage_e_transfer_entropy']`` used to resolve
-        ``<method_key>.ete`` (surrogate parameters) and
-        ``<method_key>.sparsity_fallback_threshold``.  **No method-specific
-        string literals appear anywhere else in this function** — adding a
-        3rd symbolic method requires zero changes here (Section 10.6's
-        completion check).
-
-    Returns
-    -------
-    matrices : dict
-        ``{'raw', 'ete', 'delay', 'null_mean', 'null_std', 'p_value',
-        'z_score'}`` — each an ``(n_rois, n_rois)`` ``np.ndarray`` (diagonal
-        and invalid-ROI entries are 0 / NaN as appropriate).
-    meta : dict
-        ``{'raw_metadata': <metadata dict from raw_compute_fn>,
-        'pair_meta': {(src_v, tgt_v): <compute_pair_ete result dict>},
-        'n_valid': int, 'k0': int, 'method_key': str,
-        'elapsed_raw_s': float, 'elapsed_ete_s': float}``.
+    raw_compute_fn must return symbols, valid_indices, a conditioning config
+    hash, and conditioner_symbols_per_pair. Every retained PC is a separate
+    symbolic conditioner. The window configuration supplies the complete u_max
+    for every surrogate. Off-diagonal missing/unsupported entries remain NaN;
+    valid_edge_mask marks available inference and valid_roi_mask marks inputs.
     """
     te_cfg = config.get("stage_e_transfer_entropy", {})
     method_cfg = te_cfg.get(method_key, {})
@@ -510,7 +275,8 @@ def compute_symbolic_ete_matrix(
                 f"current config instead of reusing a stale one."
             )
 
-    ETE_matrix = np.zeros_like(EC_matrix)
+    ETE_matrix = np.full_like(EC_matrix, np.nan)
+    np.fill_diagonal(ETE_matrix, 0.0)
     null_mean_matrix = np.full_like(EC_matrix, np.nan)
     null_std_matrix = np.full_like(EC_matrix, np.nan)
     p_value_matrix = np.full_like(EC_matrix, np.nan)
@@ -525,6 +291,8 @@ def compute_symbolic_ete_matrix(
         "null_std": null_std_matrix,
         "p_value": p_value_matrix,
         "z_score": z_score_matrix,
+        "valid_edge_mask": np.zeros_like(EC_matrix, dtype=bool),
+        "valid_roi_mask": np.asarray([i in valid_indices for i in range(len(EC_matrix))]),
     }
 
     if n_valid < 2:
@@ -549,6 +317,8 @@ def compute_symbolic_ete_matrix(
             src_orig = valid_indices[src_v]
             tgt_orig = valid_indices[tgt_v]
 
+            if not np.isfinite(EC_matrix[src_orig, tgt_orig]) or not np.isfinite(delay_matrix[src_orig, tgt_orig]):
+                continue
             u_opt = int(delay_matrix[src_orig, tgt_orig])
             if u_opt < 1:
                 # Degenerate/zero-connectivity pair — skip surrogate cost.
@@ -562,23 +332,11 @@ def compute_symbolic_ete_matrix(
             # the full raw per-ROI symbol set (which builds a mismatched,
             # higher-dimensional table that would trigger its own sparsity
             # fallback — see module docstring).
-            z_composite = z_composite_per_pair.get((src_v, tgt_v))
-            if z_composite is not None:
-                S_z_list = [z_composite]
-                z_composite_source = "stored_pca_composite"
-            elif not has_z_composite_contract:
-                z_composite_source = "raw_compute_fn_missing_key"
-                S_z_list = []
-            else:
-                z_composite_source = "real_pipeline_bivariate"
-                S_z_list = []
-
-            if z_composite_source != "stored_pca_composite":
-                logger.info(
-                    "compute_symbolic_ete_matrix [%s]: pair (%d,%d) using "
-                    "bivariate conditioning for ETE (z_composite_source=%s).",
-                    method_key, src_v, tgt_v, z_composite_source,
-                )
+            stored = metadata.get("conditioner_symbols_per_pair")
+            if stored is None or (src_v, tgt_v) not in stored:
+                raise ValueError("Raw pipeline did not preserve the complete pair conditioning set; recompute it.")
+            S_z_list = stored[(src_v, tgt_v)]
+            z_composite_source = "stored_conditioner_symbols"
 
             # Deterministic per-(window, pair) seed so identical
             # (window, pair, seed_base) always reproduces the same null
@@ -589,6 +347,7 @@ def compute_symbolic_ete_matrix(
                 S_x, S_y, S_z_list, u_opt=u_opt, k0=k0,
                 ete_params=ete_params, sparsity_threshold=sparsity_threshold,
                 seed=seed,
+                u_max=int(te_cfg.get("signal", {}).get("u_max", 50)),
             )
 
             ETE_matrix[src_orig, tgt_orig] = result["ete"]
@@ -619,6 +378,8 @@ def compute_symbolic_ete_matrix(
                 "z_composite_source": z_composite_source,
             }
 
+    matrices["valid_edge_mask"] = np.isfinite(p_value_matrix) & ~np.eye(len(EC_matrix), dtype=bool)
+    matrices["valid_roi_mask"] = np.asarray(metadata.get("valid_roi_mask", [i in valid_indices for i in range(len(EC_matrix))]))
     elapsed_ete_s = time.perf_counter() - t1
 
     meta = {
@@ -689,8 +450,7 @@ def _smoke_config(n_surrogates: int = 100, u_max: int = 8) -> dict:
                     "n_surrogates": n_surrogates,
                     "surrogate_method": "circular_shift",
                     "min_shift_fraction": 0.05,
-                    "fixed_lag_from_raw": True,
-                    "floor_estimator": "mean",
+                            "floor_estimator": "mean",
                     "clip_negative": False,
                     "p_value_alternative": "greater",
                     "random_seed_base": 42,

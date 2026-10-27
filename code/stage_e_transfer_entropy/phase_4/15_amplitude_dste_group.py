@@ -593,12 +593,14 @@ def build_p4_group_arrays_subject_mean(
     np.savez(
         exp_path,
         data=B_Exp_mean,
+        valid_subject_counts=np.isfinite(B_Exp_mean).sum(axis=0),
         subject_ids=np.array(expert_ids),
         strategy=np.array("subject_mean"),
     )
     np.savez(
         nov_path,
         data=B_Nov_mean,
+        valid_subject_counts=np.isfinite(B_Nov_mean).sum(axis=0),
         subject_ids=np.array(novice_ids),
         strategy=np.array("subject_mean"),
     )
@@ -688,12 +690,14 @@ def build_p4_group_arrays_first_window(
     np.savez(
         exp_path,
         data=B_Exp_first,
+        valid_subject_counts=np.isfinite(B_Exp_first).sum(axis=0),
         subject_ids=np.array(expert_ids),
         strategy=np.array("first_window"),
     )
     np.savez(
         nov_path,
         data=B_Nov_first,
+        valid_subject_counts=np.isfinite(B_Nov_first).sum(axis=0),
         subject_ids=np.array(novice_ids),
         strategy=np.array("first_window"),
     )

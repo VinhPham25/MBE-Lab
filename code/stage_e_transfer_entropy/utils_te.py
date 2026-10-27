@@ -66,6 +66,17 @@ configure_pyswarms_logging()
 
 logger = logging.getLogger(__name__)
 
+TE_ESTIMATOR_REVISION = "conditional_te_v2"
+
+
+def compute_te_analysis_hash(config: dict) -> str:
+    """Invalidate saved estimates when the estimator or TE configuration changes."""
+    import hashlib
+    import json
+    payload = {"revision": TE_ESTIMATOR_REVISION,
+               "stage_e_transfer_entropy": config.get("stage_e_transfer_entropy", {})}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
 # ---------------------------------------------------------------------------
 # Lazy imports from Stage D utilities (avoids circular/side-effect imports)
 # ---------------------------------------------------------------------------
@@ -691,6 +702,7 @@ def compute_conditioning_config_hash(
     filt_cfg = te_cfg.get("narrowband_filter", {})
 
     payload = {
+        "estimator_revision": TE_ESTIMATOR_REVISION,
         "method_key": method_key,
         "embedding_dimension": int(sig_cfg.get("embedding_dimension", 2)),
         "k0": int(k0),

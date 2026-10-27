@@ -1,0 +1,47 @@
+{
+  "config_sha256": "7541f1f7f0818cbfb931f203f34c0b22d6a1f44437d65aff41e1bc0a5556d18e",
+  "source_sha256": {
+    "scripts/diagnose_te_residual_failures.py": "6a5db346ec4da1a9979fd7447ea3079f2e60189b626d3bf9bbff6ce39d514137",
+    "code/stage_e_transfer_entropy/conditional_te.py": "d96d3d9c832af126bfdadf77aa679358238dc33ea0860b4299e7c3e6fce02878",
+    "code/stage_e_transfer_entropy/11_symbolic_ete_core.py": "7cbafde36e9e45a13cafe3bc0dd1291b9a6d84f2e4263ee7f2bb08f6e8b8d714",
+    "code/stage_e_transfer_entropy/phase_2/06_multivariate_dspte.py": "e517df1593495536156ee3e414828d9b8a42c4ca1d9bed4f8d32e09f67dad17d",
+    "code/stage_e_transfer_entropy/phase_4/14_amplitude_dste.py": "fb06109c0ab3f413fd370fc1870ba95955043926a57e6ba3f87b4cc835cca3b6"
+  },
+  "chain_history": {
+    "seed": 42,
+    "source_lag_samples": 50,
+    "results": [
+      {
+        "mediator_lag_samples": 50,
+        "gaussian_residual_te_nats": 0.3482215958800156,
+        "p_value": 4.481379230505792e-198
+      },
+      {
+        "mediator_lag_samples": 25,
+        "gaussian_residual_te_nats": 0.0010519202623931114,
+        "p_value": 0.09888581296097604
+      }
+    ],
+    "scope": "Signed Gaussian generating process, full conditioners, known lag. Isolates history timing; not a matched symbolic estimator."
+  },
+  "nonlinear_representation": {
+    "seed": 1000,
+    "results": [
+      {
+        "representation": "hilbert_envelope",
+        "searched_lag_p_value": 0.5768463073852296,
+        "selected_lag_samples": 24.0,
+        "known_lag_25_p_value": 0.3273453093812375,
+        "known_lag_25_ete_nats": 0.002162896010822382
+      },
+      {
+        "representation": "signed_signal_control",
+        "searched_lag_p_value": 0.001996007984031936,
+        "selected_lag_samples": 21.0,
+        "known_lag_25_p_value": 0.001996007984031936,
+        "known_lag_25_ete_nats": 0.028495635651104835
+      }
+    ],
+    "scope": "Single-realization diagnostic. Signed control changes representation and its estimated embedding delay; it does not prove which envelope/symbolization step loses power. Production remains Hilbert-envelope TE."
+  }
+}

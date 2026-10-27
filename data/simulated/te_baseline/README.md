@@ -4,6 +4,8 @@ See [the baseline guide](../../../docs/TE_LAYER_A_BASELINE.md) for design, inter
 
 Run `.venv/bin/python scripts/validate_te_baseline.py`. Default: eight scenarios × 20 independent seeds, with current production Phase 4/ETE settings. No study recordings are required.
 
+[Signal preview for all eight scenarios](preview.png): all five observed signals from seed 1000, showing the first 15 seconds in original arbitrary units.
+
 - `fixtures/`: saved five-ROI arrays, generating truth, assessed comparison mask, and generation metadata. Existing inputs are verified before reuse.
 - `runs/<UTC timestamp>/`: per-seed matrices, full JSON results, narrative results, and a summary figure. Runs do not overwrite one another.
 - `LATEST.txt`: newest completed run directory relative to this folder.

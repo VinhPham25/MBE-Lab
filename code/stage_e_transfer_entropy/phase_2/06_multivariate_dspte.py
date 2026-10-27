@@ -532,10 +532,13 @@ def compress_conditioners_pca(
             )
 
     # Stack conditioning channels column-wise: (T', n_z * d)
+    if not all(np.isfinite(emb).all() for emb in embedded_z_list):
+        raise ValueError("PCA conditioning inputs must be finite.")
     stacked = np.hstack(embedded_z_list)   # shape (T', n_z * d)
     n_features = stacked.shape[1]          # = n_z * d
 
-    n_components = min(n_components, n_features, T_prime)
+    if T_prime < 2 or not 1 <= n_components <= min(n_features, T_prime - 1):
+        raise ValueError("Insufficient samples or invalid number of PCA components.")
 
     # Centre the data (PCA requires zero-mean)
     mean = stacked.mean(axis=0)
@@ -587,82 +590,15 @@ def compress_conditioners_pca(
     return projected, pca_meta
 
 
-def symbolise_pca_conditioner(
-    projected: np.ndarray,
-    codebook: np.ndarray,
-) -> np.ndarray:
+def symbolise_pca_conditioner(projected: np.ndarray, codebook: np.ndarray) -> np.ndarray:
+    """Quantize each PCA score axis in its own space using equal-frequency bins.
+
+    Only the codebook's alphabet size is used; original-space coordinates are
+    incompatible with PCA scores. Multiple components remain separate columns.
     """
-    Symbolise a PCA-projected conditioning channel using the shared codebook.
+    from conditional_te import quantize_pca_scores
+    return quantize_pca_scores(projected, len(codebook))
 
-    The PCA projection lives in a different space than the original d-dimensional
-    embedding (it has shape (T', n_components) rather than (T', d)). To map it
-    shared Neural-Gas codebook.
-
-    **Important:** The codebook was fitted in d-dimensional phase space.
-    When n_components=1, the projected data is 1D. To apply the codebook (which
-    has d columns), we use the nearest-prototype distance in the projected
-    subspace by selecting only the first PC loading direction — i.e. we compute
-    distance from each projected score to each codebook prototype's projection
-    onto PC1.
-
-    For n_components=1 with codebook of shape (k₀, d) and loadings of shape
-    (1, d): project the codebook prototypes onto PC1 → (k₀, 1), then assign
-    each row of ``projected`` (shape T', 1) to the nearest projected prototype.
-    This ensures the symbolic assignment is consistent with the shared codebook
-    while operating in the compressed space.
-
-    Parameters
-    ----------
-    projected : np.ndarray, shape (T', n_components)
-        PCA-projected conditioning scores from ``compress_conditioners_pca``.
-    codebook : np.ndarray, shape (k₀, d)
-        Shared Neural-Gas codebook from ``symbolise_multivariate``.
-        ``pca_meta['feature_loadings']`` must be passed separately.
-
-    Returns
-    -------
-    S_z_pca : np.ndarray, shape (T',), dtype int
-        Symbolic sequence in {0, ..., k₀-1}, consistent with the shared alphabet.
-
-    Notes
-    -----
-    This approach is an approximation: the shared codebook is defined in the
-    full d-dimensional phase space, but we are assigning symbols based on a
-    1D projection. The assignment is exact only when the PC1 direction aligns
-    well with the Voronoi cell boundaries. In practice, for narrowband
-    hemodynamic phase signals, the codebook prototypes cluster along the main
-    oscillation arc, and PC1 of multiple channels tends to align with this arc
-    — making the approximation reasonable.
-
-    An alternative is to project the codebook prototypes onto PC1 and assign
-    the projected data point to the nearest *projected* prototype. This is what
-    this function implements (consistent with the Euclidean nearest-neighbour
-    rule in the projected space).
-    """
-    from scipy.spatial.distance import cdist  # noqa
-
-    T_prime, n_comp = projected.shape
-    k0, d_codebook = codebook.shape
-
-    # The ``projected`` array lives in a different space than the codebook.
-    # Strategy: just use Euclidean distance in the projected (n_comp,) space.
-    # We need to project the codebook prototypes into the same space.
-    # Since ``projected`` = X_centred @ V[:n_comp].T (but we don't have V here),
-    # and ``projected`` is already the score, we need the codebook projected too.
-    #
-    # Simpler approach: treat the projected scores as a 1D (or n_comp-D) signal
-    # and assign to the nearest codebook prototype *in the projected subspace*.
-    # The codebook has d columns; we compare only the first n_comp columns
-    # (the axes corresponding to PC1,...,PCn_comp in the original d-space).
-    # This is an approximation but avoids needing to store and pass the loadings
-    # through the call stack.
-    #
-    # For n_comp=1 (the default): compare each projected scalar to the first
-    # coordinate of each codebook prototype. Nearest prototype in 1D → symbol.
-    codebook_proj = codebook[:, :n_comp]   # (k₀, n_comp) — first n_comp axes
-    dists = cdist(projected, codebook_proj, metric="euclidean")   # (T', k₀)
-    S_z_pca = np.argmin(dists, axis=1).astype(int)   # (T',)
-    return S_z_pca
 
 
 # ===========================================================================
@@ -670,506 +606,64 @@ def symbolise_pca_conditioner(
 # ===========================================================================
 
 def compute_conditional_dspte_at_lag(
-    S_x: np.ndarray,
-    S_y: np.ndarray,
-    S_z_list: "list[np.ndarray]",
-    u: int,
-    k0: int,
-    sparsity_threshold: float = 0.20,   # matches config: phase_2.sparsity_fallback_threshold
+    S_x: np.ndarray, S_y: np.ndarray, S_z_list: "list[np.ndarray]",
+    u: int, k0: int, sparsity_threshold: float = 0.20,
 ) -> tuple[float, dict]:
+    """Count I(Y_t; X_(t-u) | Y_(t-1), Z_(t-u)) in nats.
+
+    Each conditioner contributes its own table axis. Unsupported tables return
+    NaN and an invalid_reason, never an estimate with conditioning dropped.
+    The legacy sparsity argument is accepted for caller compatibility; observed
+    empty cells alone cannot distinguish structural zeros from insufficient data.
     """
-    Compute conditional dSPTE_{X→Y|Z} at a single lag u via frequency counting.
+    from conditional_te import at_lag
+    return at_lag(S_x, S_y, S_z_list, u, k0, sparsity_threshold)
 
-    Extends the bivariate Phase 1 formula (Eq. 17) by conditioning on one or
-    more additional symbolic sequences Z = {Z_1, ..., Z_n}:
-
-        cdSPTE_{X→Y|Z,u} = I(S_t^{θy} ; S_{t-u}^{θx} | S_{t-1}^{θy}, {S_{t-u}^{θzk}})
-                         = Σ p(s_ty, s_ty1, s_txu, s_tz1u, ..., s_tznу)
-                             · log[ p(s_ty | s_ty1, s_txu, {s_tzku})
-                                  / p(s_ty | s_ty1, {s_tzku}) ]
-
-    The formula is the standard chain-rule conditional mutual information, with
-    the conditioning set extended from {S_{t-1}^{θy}} in Phase 1 to
-    {S_{t-1}^{θy}, S_{t-u}^{θz1}, ..., S_{t-u}^{θzn}} in Phase 2.
-
-    The core ideas is calculating if the Source (X) provides any unique, non-redudant information to the Target (Y) that
-    isn't already explained by the Target's own past or the rest of the brain / conditioning channels (Z).
-
-    The Full Model: How well can I predict $Y$ using its past, the source $X$, and the conditioners $Z$?
-    The Reduced Model: How well can I predict $Y$ using only its past and the conditioners $Z$ (ignoring $X$)?
-
-    In Phase 2, for a 5-ROI system, the conditioning set for pair (src, tgt) is
-    the 3 remaining ROIs: S_z_list contains 3 symbolic sequences, producing a
-    6D contingency table of shape (k₀, k₀, k₀, k₀, k₀, k₀).
-
-    Table axis layout (Phase 1 axis order preserved for the first 3 axes):
-        axis 0: s_ty   — target symbol at time t
-        axis 1: s_ty1  — target symbol at time t-1    (Phase 1 conditioning)
-        axis 2: s_txu  — source symbol at time t-u    (causal lag)
-        axis 3: s_tz1u — first conditioning channel at time t-u   (Phase 2)
-        axis 4: s_tz2u — second conditioning channel at time t-u  (Phase 2)
-        ...
-        axis 2+n: s_tznu — nth conditioning channel at time t-u
-
-    Once the contingency table is built, the function iterates through every non-empty cell and performs a calculation
-    that looks like: log(p(s_ty | s_ty1, s_txu, {s_tzku}) / p(s_ty | s_ty1, {s_tzku}))
-    - The numerator is the full model while the denominator is the reduced model
-
-    Parameters
-    ----------
-    S_x : np.ndarray, shape (T',), dtype int
-        Symbolic sequence for the source channel X. Values in {0,...,k₀-1}.
-    S_y : np.ndarray, shape (T',), dtype int
-        Symbolic sequence for the target channel Y. Same length as S_x.
-    S_z_list : list of np.ndarray, each shape (T',), dtype int
-        Symbolic sequences for the conditioning channels Z_1, ..., Z_n.
-        For the 5-ROI Phase 2 pipeline this list has 3 elements.
-        **All sequences must share the same codebook as S_x and S_y** — they
-        must come from the same ``symbolise_multivariate`` call.
-    u : int
-        Causal lag in samples (≥ 1). All conditioning channels Z are also
-        lagged by u (consistent with the cross-channel delay being tested).
-    k0 : int
-        Shared codebook size (alphabet cardinality). The joint contingency
-        table has shape (k₀,) × (2 + n_z) where n_z = len(S_z_list).
-    sparsity_threshold : float
-        Fraction of zero cells in the joint contingency table above which the
-        function falls back to bivariate dSPTE (ignoring conditioning). Default
-        0.20 (20%). This is the tightened value from the PRD, set to catch
-        cases where the Phase 2 table is too sparse for reliable TE estimation.
-
-    Returns
-    -------
-    te : float
-        Conditional transfer entropy in nats (≥ 0). Returns the bivariate
-        dSPTE value if sparsity fallback is triggered.
-    meta : dict
-        Diagnostics:
-        - ``'fallback'``: bool — True if sparsity fallback was triggered.
-        - ``'sparsity_pct'``: float — fraction of zero cells (0–1).
-        - ``'mean_count_occupied'``: float — mean count per *occupied* cell
-          (cells where count > 0). This is the quantity that governs estimation
-          bias: structural zeros (phase combinations that narrowband hemodynamic
-          signals never visit) do not bias entropy estimates, so only occupied
-          cells matter. An adequate threshold is ≥ 3.0 (relaxed from the
-          conventional 5.0 because structural zeros dominate the empty space).
-          A WARNING is logged if this falls below the threshold.
-        - ``'n_cells'``: int — total cells in joint table.
-        - ``'n_valid_samples'``: int — number of t values used.
-        - ``'table_shape'``: tuple — shape of joint contingency table.
-        - ``'te_bivariate_fallback'``: float or None — bivariate TE used if
-          fallback triggered, None otherwise.
-
-    Notes
-    -----
-    **Conditional TE derivation (extended to n_z conditioning channels):**
-
-    The conditional TE I(Y_t ; X_{t-u} | Y_{t-1}, Z_{t-u}) factorises as:
-
-        = H(Y_t | Y_{t-1}, Z_{t-u}) − H(Y_t | X_{t-u}, Y_{t-1}, Z_{t-u})
-
-    In frequency-count form:
-
-        = Σ p_joint · log[ p(s_ty | s_ty1, s_txu, {s_tzku})
-                          / p(s_ty | s_ty1, {s_tzku}) ]
-
-    Both conditional probabilities are derived by marginalising out the
-    conditioning-only or source-included axes respectively:
-
-        Full conditional:  p(s_ty | s_ty1, s_txu, {s_tzku})
-                         = p_joint / Σ_{s_ty} p_joint
-
-        Reduced conditional: p(s_ty | s_ty1, {s_tzku})
-                         = Σ_{s_txu} p_joint / Σ_{s_ty, s_txu} p_joint
-
-    **N-dimensional broadcasting strategy:** With n_z conditioning channels,
-    the joint table has n_dim = 2 + n_z + 1 = n_z + 3 axes. Broadcasting is
-    used to compute marginals by summing over the appropriate axes, then
-    expanding dimensions back to (n_dim,) shape for the log-ratio. All
-    np.where guards protect against log(0) from empty cells.
-
-    **Complexity:** O(T' · k₀^(n_z+1)) for table construction (vectorised
-    via np.add.at on an N-dimensional index) + O(k₀^(n_z+3)) for the
-    probability pass. At k₀=4 and n_z=3 (5-ROI Phase 2): 4^6 = 4096 cells —
-    manageable but requires careful memory layout.
-    """
-    import importlib.util as _ilu  # noqa (localised import for clarity)
-
-    S_x = np.asarray(S_x, dtype=int)
-    S_y = np.asarray(S_y, dtype=int)
-    S_z_list = [np.asarray(sz, dtype=int) for sz in S_z_list]
-
-    T_prime = len(S_x)
-    n_z = len(S_z_list)
-    t_start = max(1, u)   # need S_y[t-1] (lag 1) and S_x[t-u] (lag u)
-
-    if t_start >= T_prime:
-        logger.warning(
-            "compute_conditional_dspte_at_lag: lag u=%d >= T'=%d, returning 0.0",
-            u, T_prime,
-        )
-        return 0.0, {
-            "fallback": False, "sparsity_pct": 0.0,
-            "mean_count_occupied": 0.0,
-            "n_cells": k0 ** (n_z + 3), "n_valid_samples": 0,
-            "table_shape": tuple([k0] * (n_z + 3)),
-            "te_bivariate_fallback": None,
-        }
-
-    # ------------------------------------------------------------------
-    # Build N-dimensional contingency table
-    # Shape: (k₀, k₀, k₀, k₀, ...) with n_z + 3 axes
-    # Axes: [s_ty, s_ty1, s_txu, s_tz1u, s_tz2u, ..., s_tznu]
-    # ------------------------------------------------------------------
-    n_dim = n_z + 3
-    table_shape = tuple([k0] * n_dim)
-    counts = np.zeros(table_shape, dtype=np.float64)
-
-    # Extract valid time slices
-    s_ty   = S_y[t_start:]                            # Y at t
-    s_ty1  = S_y[t_start - 1: T_prime - 1]           # Y at t-1; always one step before true target
-    s_txu  = S_x[t_start - u: T_prime - u]           # X at t-u
-    # All conditioning channels also lagged by u
-    s_tzku_list = [
-        sz[t_start - u: T_prime - u] for sz in S_z_list
-    ]
-
-    N_valid = len(s_ty)
-
-    # Build the multi-dimensional index tuple for np.add.at
-    idx_tuple = (s_ty, s_ty1, s_txu) + tuple(s_tzku_list)
-    np.add.at(counts, idx_tuple, 1.0) # fills in the 6D contingency table
-
-    # ------------------------------------------------------------------
-    # Sparsity guard: if > sparsity_threshold fraction of cells are zero,
-    # fall back to bivariate dSPTE for this pair at this lag.
-    # ------------------------------------------------------------------
-    n_cells = int(counts.size)
-    n_zero_cells = int(np.sum(counts == 0))
-    sparsity_pct = n_zero_cells / n_cells
-
-    # Mean count per *occupied* cell — the statistic that actually matters for
-    # bias.  Structural zeros (phase combinations that never occur for
-    # narrowband hemodynamic signals) do not bias the entropy estimate; only
-    # random zeros from insufficient sampling do.  An occupied-cell mean ≥ 3.0
-    # is considered adequate given the narrowband signal structure.
-    _occupied = counts[counts > 0]
-    mean_count_occupied = float(_occupied.mean()) if _occupied.size > 0 else 0.0
-    _ADEQUATE_MEAN_COUNT = 3.0
-    if _occupied.size > 0 and mean_count_occupied < _ADEQUATE_MEAN_COUNT:
-        logger.warning(
-            "compute_conditional_dspte_at_lag: u=%d — mean count per occupied cell "
-            "is %.2f (< %.1f adequate threshold). TE estimate may be biased. "
-            "n_occupied=%d / n_cells=%d.",
-            u, mean_count_occupied, _ADEQUATE_MEAN_COUNT,
-            int(_occupied.size), n_cells,
-        )
-
-    if sparsity_pct > sparsity_threshold:
-        logger.warning(
-            "compute_conditional_dspte_at_lag: Sparsity fallback triggered "
-            "at lag u=%d — %.1f%% empty cells (%d/%d), mean_count_occupied=%.2f. "
-            "Falling back to bivariate dSPTE (ignoring conditioning channels).",
-            u, sparsity_pct * 100, n_zero_cells, n_cells, mean_count_occupied,
-        )
-        # Fall back to the Phase 1 bivariate dSPTE for this pair at this lag.
-        # Import compute_bivariate_dspte_at_lag from 01_bivariate_dspte_core via importlib.
-        _core_path = _STAGE_E_ROOT / "phase_1" / "01_bivariate_dspte_core.py"
-        _spec = _ilu.spec_from_file_location("bivariate_dspte_core_fb", _core_path)
-        _core_fb = _ilu.module_from_spec(_spec)
-        _spec.loader.exec_module(_core_fb)
-        te_biv = float(_core_fb.compute_bivariate_dspte_at_lag(S_x, S_y, u=u, k0=k0))
-        return te_biv, {
-            "fallback": True,
-            "sparsity_pct": float(sparsity_pct),
-            "mean_count_occupied": mean_count_occupied,
-            "n_cells": n_cells,
-            "n_valid_samples": N_valid,
-            "table_shape": table_shape,
-            "te_bivariate_fallback": te_biv,
-        }
-
-    # ------------------------------------------------------------------
-    # Normalise to joint probability distribution
-    # ------------------------------------------------------------------
-    total = counts.sum()
-    if total == 0.0:
-        return 0.0, {
-            "fallback": False, "sparsity_pct": float(sparsity_pct),
-            "mean_count_occupied": mean_count_occupied,
-            "n_cells": n_cells, "n_valid_samples": N_valid,
-            "table_shape": table_shape, "te_bivariate_fallback": None,
-        }
-    p_joint = counts / total   # shape (k₀,) * n_dim
-
-    # ------------------------------------------------------------------
-    # Compute conditional TE via N-dimensional marginalisation
-    #
-    # Full conditional:   p(s_ty | s_ty1, s_txu, {s_tzku})
-    #   Denominator:  Σ_{axis 0} p_joint  →  shape without axis 0
-    #   p_cond_full = p_joint / denom, denom broadcast back to joint shape
-    #
-    # Reduced conditional: p(s_ty | s_ty1, {s_tzku})
-    #   Numerator:    Σ_{axis 2} p_joint  →  marginalises out s_txu
-    #   Denominator:  Σ_{axis 0, axis 2} p_joint  →  marginalises out s_ty and s_txu
-    # ------------------------------------------------------------------
-
-    # --- Full conditional: p(s_ty | s_ty1, s_txu, s_tz1u, ...) ---
-    # Sum over axis 0 (s_ty) to get p(s_ty1, s_txu, {s_tzku})
-    # Summing over axis 0 (s_ty) squashes the 6D cube into a 5D cube where the Y future axis is gone
-    # and the remaining dimensions are the Target Past, Source Past, and 3 conditioners (all serve as the denominator)
-    denom_full = p_joint.sum(axis=0, keepdims=True)   # shape (1, k₀, k₀, ...) × n_dim-1
-    p_cond_full = np.where(
-        denom_full > 0,
-        p_joint / np.where(denom_full > 0, denom_full, 1.0),
-        0.0,
-    )   # p(s_ty | s_ty1, s_txu, {s_tzku}), shape (k₀,) * n_dim
-
-    # --- Reduced conditional: p(s_ty | s_ty1, {s_tzku}) ---
-    # First sum out s_txu (axis 2) to get p(s_ty, s_ty1, {s_tzku})
-    # Removes the Source Past axis (s_txu) to leave the Target Past, 3 conditioners as the denominator
-    p_marginalised_txu = p_joint.sum(axis=2, keepdims=True)  # shape: k0^n_dim with axis2=1
-    # Then sum out s_ty (axis 0) to get p(s_ty1, {s_tzku}) for denominator
-    # Follows same logic as above
-    denom_reduced = p_marginalised_txu.sum(axis=0, keepdims=True)  # axis 0 removed, axis 2 still 1
-
-    p_cond_reduced = np.where(
-        denom_reduced > 0,
-        p_marginalised_txu / np.where(denom_reduced > 0, denom_reduced, 1.0),
-        0.0,
-    )   # p(s_ty | s_ty1, {s_tzku}), shape has axis2=1 (broadcastable over s_txu)
-
-    # ------------------------------------------------------------------
-    # TE = Σ p_joint · log(p_cond_full / p_cond_reduced)
-    # Guard against log(0) with np.where; skip cells where p_joint = 0.
-    # ------------------------------------------------------------------
-    mask = p_joint > 0
-    log_ratio = np.where(
-        mask & (p_cond_full > 0) & (p_cond_reduced > 0),
-        np.log(
-            np.where(p_cond_full > 0, p_cond_full, 1.0)
-            / np.where(p_cond_reduced > 0, p_cond_reduced, 1.0)
-        ),
-        0.0,
-    )
-    te = float(np.sum(p_joint * log_ratio))
-    te = max(0.0, te)   # clip floating-point noise below zero
-
-    logger.debug(
-        "compute_conditional_dspte_at_lag: u=%d  k0=%d  n_z=%d  T'=%d  "
-        "sparsity=%.1f%%  mean_count_occupied=%.2f  TE=%.6f",
-        u, k0, n_z, T_prime, sparsity_pct * 100, mean_count_occupied, te,
-    )
-
-    return te, {
-        "fallback": False,
-        "sparsity_pct": float(sparsity_pct),
-        "mean_count_occupied": mean_count_occupied,
-        "n_cells": n_cells,
-        "n_valid_samples": N_valid,
-        "table_shape": table_shape,
-        "te_bivariate_fallback": None,
-    }
 
 
 def compute_conditional_dspte_multidelay(
-    S_x: np.ndarray,
-    S_y: np.ndarray,
-    S_z_list: "list[np.ndarray]",
-    k0: int,
-    u_max: int = 50,                          # matches config: signal.u_max
-    sparsity_threshold: float = 0.20,         # matches config: phase_2.sparsity_fallback_threshold
-    pca_compress: bool = False,               # callers set this from config: phase_2.conditional_pca.enabled
-    embedded_z_list: "list[np.ndarray] | None" = None,
-    codebook: "np.ndarray | None" = None,
-    pca_n_components: int = 1,                # matches config: phase_2.conditional_pca.n_components
-    pca_min_explained_var_warning: float = 0.60,  # matches config: phase_2.conditional_pca.min_explained_var_warning_pct / 100
+    S_x: np.ndarray, S_y: np.ndarray, S_z_list: "list[np.ndarray]",
+    k0: int, u_max: int = 50, sparsity_threshold: float = 0.20,
+    pca_compress: bool = False, embedded_z_list=None, codebook=None,
+    pca_n_components: int = 1, pca_min_explained_var_warning: float = 0.60,
 ) -> tuple[float, int, np.ndarray, dict]:
+    """Search all source lags with one table axis per retained conditioner.
+
+    PCA is fit once per pair and its score quantizers are reused at every lag
+    and by ETE. All requested lags must have sufficient table support; otherwise
+    the pair is unavailable. No implicit change to bivariate TE is permitted.
     """
-    Search over lags u ∈ {1, ..., u_max} and return the maximum conditional dSPTE.
-
-    Phase 2 analogue of ``compute_bivariate_dspte_multidelay`` from Phase 1. At each lag,
-    calls ``compute_conditional_dspte_at_lag`` with the full conditioning set
-    (or with a PCA-compressed single conditioner if ``pca_compress=True``).
-
-    Parameters
-    ----------
-    S_x : np.ndarray, shape (T',), dtype int
-        Symbolic sequence for the source channel X.
-    S_y : np.ndarray, shape (T',), dtype int
-        Symbolic sequence for the target channel Y.
-    S_z_list : list of np.ndarray, each shape (T',), dtype int
-        Symbolic sequences for the conditioning channels. Used directly when
-        ``pca_compress=False``. Ignored when ``pca_compress=True`` (the PCA
-        conditioner is derived from ``embedded_z_list`` instead).
-    k0 : int
-        Shared codebook size.
-    u_max : int
-        Maximum lag to search (default 50 → ~2 s at 25 Hz).
-    sparsity_threshold : float
-        Fraction of zero cells triggering bivariate fallback per lag.
-    pca_compress : bool
-        If True, compress the conditioning channels to ``pca_n_components``
-        principal components (applied to the stacked embedded matrices), then
-        symbolise the result using the shared codebook. The resulting single
-        composite symbol sequence is passed as a 1-element S_z_list to
-        ``compute_conditional_dspte_at_lag`` → 4D contingency table instead of
-        6D. This resolves the sample-scarcity problem for n_z=3 conditioning
-        channels at k₀=4.
-        Requires ``embedded_z_list`` and ``codebook`` to be provided.
-    embedded_z_list : list of np.ndarray, each shape (T', d), optional
-        Time-delay embedded phase matrices for the conditioning channels.
-        Required when ``pca_compress=True``. The PCA compression is applied to
-        these matrices (not to the symbolic sequences in ``S_z_list``).
-    codebook : np.ndarray, shape (k₀, d), optional
-        Shared Neural-Gas codebook from ``symbolise_multivariate``. Required
-        when ``pca_compress=True`` — used to symbolise the PCA projection.
-    pca_n_components : int
-        Number of PCA components to retain. Default 1 → single composite
-        conditioner, 4D table (256 cells at k₀=4, ~5.2 samp/cell at T'=1343).
-        Set to 2 for a 5D table if sample size permits (~1.3 samp/cell).
-    pca_min_explained_var_warning : float
-        Threshold for logging a low-explained-variance WARNING. Default 0.60.
-
-    Returns
-    -------
-    max_te : float
-        Maximum conditional TE across all tested lags.
-    optimal_delay : int
-        Lag at which the maximum was achieved (1-indexed, in samples).
-    te_vs_lag : np.ndarray, shape (u_max,)
-        Full conditional TE profile for lags 1 to u_max.
-        ``te_vs_lag[i]`` corresponds to lag ``u = i + 1``.
-    agg_meta : dict
-        Aggregated metadata:
-        - ``'n_fallbacks'``: int — number of lags where bivariate fallback fired.
-        - ``'fallback_lags'``: list[int] — which lags triggered fallback.
-        - ``'mean_sparsity_pct'``: float — mean sparsity across all lags.
-        - ``'mean_count_occupied'``: float — mean count per occupied cell,
-          averaged across all lags. See ``compute_conditional_dspte_at_lag``
-          docstring for interpretation.
-        - ``'majority_fallback'``: bool — True if > 50% of lags fell back.
-        - ``'pca_compress'``: bool — whether PCA compression was used.
-        - ``'pca_meta'``: dict or None — PCA diagnostics from
-          ``compress_conditioners_pca``, or None if PCA not used.
-          Key field: ``'cumulative_explained_variance'`` (float).
-    """
-    # ------------------------------------------------------------------
-    # PCA conditioning compression (optional)
-    # ------------------------------------------------------------------
-    pca_meta_out = None
-    effective_S_z_list = S_z_list   # default: use raw symbolic sequences
-
-    if pca_compress:
+    from conditional_te import lag_profiles
+    effective = list(S_z_list)
+    pca_meta = None
+    if pca_compress and effective:
         if embedded_z_list is None or codebook is None:
-            raise ValueError(
-                "compute_conditional_dspte_multidelay: pca_compress=True requires "
-                "'embedded_z_list' and 'codebook' to be provided."
-            )
-        if len(embedded_z_list) == 0:
-            logger.warning(
-                "compute_conditional_dspte_multidelay: pca_compress=True but "
-                "embedded_z_list is empty — falling back to bivariate (no conditioning)."
-            )
-            effective_S_z_list = []
-        else:
-            # Compress conditioning channels to pca_n_components PCs
-            projected, pca_meta_out = compress_conditioners_pca(
-                embedded_z_list,
-                n_components=pca_n_components,
-                min_explained_var_warning=pca_min_explained_var_warning,
-            )
-            # Symbolise the PCA projection using the shared codebook
-            S_z_pca = symbolise_pca_conditioner(projected, codebook)
-            effective_S_z_list = [S_z_pca]   # single composite conditioner
-
-            logger.info(
-                "compute_conditional_dspte_multidelay [PCA]: compressed %d conditioning "
-                "channels to %d PC(s) → 1 composite symbol sequence. "
-                "Cumulative EVR=%.1f%%  Table will be %dD (%d cells at k₀=%d).",
-                len(embedded_z_list), pca_n_components,
-                pca_meta_out["cumulative_explained_variance"] * 100,
-                1 + 3,   # n_z_effective=1 → table dims = 1+3 = 4
-                k0 ** 4, k0,
-            )
-
-    # ------------------------------------------------------------------
-    # Multi-lag loop
-    # ------------------------------------------------------------------
-    te_vs_lag = np.zeros(u_max, dtype=np.float64)
-    n_fallbacks = 0
-    fallback_lags: list[int] = []
-    sparsity_vals: list[float] = []
-    mean_count_occupied_vals: list[float] = []
-
-    for i, u in enumerate(range(1, u_max + 1)):
-        te_u, lag_meta = compute_conditional_dspte_at_lag(
-            S_x, S_y, effective_S_z_list, u=u, k0=k0,
-            sparsity_threshold=sparsity_threshold,
-        )
-        te_vs_lag[i] = te_u
-        sparsity_vals.append(lag_meta["sparsity_pct"])
-        mean_count_occupied_vals.append(lag_meta["mean_count_occupied"])
-        if lag_meta["fallback"]:
-            n_fallbacks += 1
-            fallback_lags.append(u)
-
-    max_te = float(te_vs_lag.max())
-    optimal_delay = int(np.argmax(te_vs_lag)) + 1   # 1-indexed
-
-    majority_fallback = n_fallbacks > u_max * 0.5
-    if majority_fallback and not pca_compress:
-        logger.warning(
-            "compute_conditional_dspte_multidelay: majority of lags (%d/%d) "
-            "fell back to bivariate — Phase 2 results for this pair should be "
-            "treated as equivalent to Phase 1. Consider enabling pca_compress=True.",
-            n_fallbacks, u_max,
-        )
-
-    mean_count_occupied_across_lags = float(np.mean(mean_count_occupied_vals)) if mean_count_occupied_vals else 0.0
-
-    logger.info(
-        "compute_conditional_dspte_multidelay: max_cTE=%.6f  opt_delay=%d  "
-        "n_fallbacks=%d/%d  mean_sparsity=%.1f%%  mean_count_occupied=%.2f  pca=%s",
-        max_te, optimal_delay, n_fallbacks, u_max,
-        float(np.mean(sparsity_vals)) * 100,
-        mean_count_occupied_across_lags,
-        pca_compress,
-    )
-
-    # ------------------------------------------------------------------
-    # Section 10.2 (Stage 2 fix, 2026-08-30) -- additive key exposing the
-    # PCA-compressed composite Z symbol sequence actually used to build
-    # every per-lag table above (built once, before the lag loop; the same
-    # composite is reused unchanged across all u -- see the PCA conditioning
-    # compression block at the top of this function). None when PCA
-    # compression was not actually applied (pca_compress=False, or no
-    # conditioning channels available) -- in that case there is nothing for
-    # the ETE core to reuse and it should use the existing bivariate /
-    # symbol_seqs-only path unchanged. This lets 11_symbolic_ete_core.py's
-    # compute_pair_ete() condition every surrogate recomputation on the
-    # exact same single composite conditioner the real pipeline used for
-    # this pair, instead of the full raw per-ROI symbol set (which produces
-    # a mismatched, higher-dimensional table that triggers its own sparsity
-    # fallback -- see 11_symbolic_ete_core.py's module docstring history).
-    # ------------------------------------------------------------------
-    z_composite = (
-        effective_S_z_list[0].copy()
-        if (pca_compress and pca_meta_out is not None and len(effective_S_z_list) == 1)
-        else None
-    )
-
-    agg_meta = {
-        "n_fallbacks": n_fallbacks,
-        "fallback_lags": fallback_lags,
-        "mean_sparsity_pct": float(np.mean(sparsity_vals)),
-        "mean_count_occupied": mean_count_occupied_across_lags,
-        "majority_fallback": majority_fallback,
-        "pca_compress": pca_compress,
-        "pca_meta": pca_meta_out,
-        "z_composite": z_composite,
+            raise ValueError("PCA conditioning requires embeddings and a codebook.")
+        projected, pca_meta = compress_conditioners_pca(
+            embedded_z_list, n_components=pca_n_components,
+            min_explained_var_warning=pca_min_explained_var_warning)
+        symbols = symbolise_pca_conditioner(projected, codebook)
+        effective = [symbols] if symbols.ndim == 1 else list(symbols.T)
+    profile = lag_profiles(S_x, S_y, effective, k0, range(1, u_max + 1))[0]
+    valid = bool(np.isfinite(profile).all())
+    delay = int(np.argmax(profile)) + 1 if valid else 0
+    maximum = float(profile[delay - 1]) if valid else float("nan")
+    diagnostics = [compute_conditional_dspte_at_lag(
+        S_x[u_max-u:], S_y[u_max-u:], [z[u_max-u:] for z in effective],
+        u, k0, sparsity_threshold)[1]
+        for u in range(1, u_max + 1)]
+    return maximum, delay, profile, {
+        "n_fallbacks": 0, "fallback_lags": [], "majority_fallback": False,
+        "valid": valid,
+        "invalid_reason": None if valid else "insufficient_joint_table_samples",
+        "mean_sparsity_pct": float(np.mean([m['sparsity_pct'] for m in diagnostics])),
+        "mean_count_occupied": float(np.mean([m['mean_count_occupied'] for m in diagnostics])),
+        "pca_compress": pca_compress, "pca_meta": pca_meta,
+        "n_conditioners": len(effective), "table_shape": (k0,) * (3 + len(effective)),
+        "conditioner_symbols": [z.copy() for z in effective],
+        "z_composite": effective[0].copy() if pca_meta is not None and len(effective) == 1 else None,
     }
-    return max_te, optimal_delay, te_vs_lag, agg_meta
+
 
 
 # ===========================================================================
@@ -1292,6 +786,11 @@ def compute_multivariate_dspte_matrix(
     pca_min_evr = float(pca_cfg.get("min_explained_var_warning_pct", 60.0)) / 100.0
 
     Phi_win = np.asarray(Phi_win, dtype=float)
+    if Phi_win.ndim != 2 or Phi_win.shape[1] <= u_max + d:
+        raise ValueError("Insufficient samples for the configured embedding and lag search.")
+    partial = np.any(np.isfinite(Phi_win), axis=1) & ~np.all(np.isfinite(Phi_win), axis=1)
+    if np.any(partial):
+        raise ValueError("Partially missing ROI signals require explicit upstream handling.")
     n_rois, T_win = Phi_win.shape
 
     if roi_names is None:
@@ -1300,12 +799,14 @@ def compute_multivariate_dspte_matrix(
     # ------------------------------------------------------------------
     # Identify valid (non-NaN) ROIs
     # ------------------------------------------------------------------
-    valid_mask = np.array([not np.all(np.isnan(Phi_win[i])) for i in range(n_rois)])
+    valid_mask = np.array([np.all(np.isfinite(Phi_win[i])) for i in range(n_rois)])
     valid_indices = [i for i, v in enumerate(valid_mask) if v]
     n_valid = len(valid_indices)
 
-    EC_matrix = np.zeros((n_rois, n_rois), dtype=np.float64)
-    delay_matrix = np.zeros((n_rois, n_rois), dtype=int)
+    EC_matrix = np.full((n_rois, n_rois), np.nan, dtype=np.float64)
+    np.fill_diagonal(EC_matrix, 0.0)
+    delay_matrix = np.full((n_rois, n_rois), np.nan)
+    np.fill_diagonal(delay_matrix, 0.0)
     te_profiles: dict = {}
 
     if n_valid < 2:
@@ -1377,6 +878,8 @@ def compute_multivariate_dspte_matrix(
     # NOT majority-fall-back to bivariate across the lag sweep) -- see
     # metadata['z_composite_per_pair'] docstring below.
     z_composite_per_pair: dict = {}
+    conditioner_symbols_per_pair: dict = {}
+    pair_diagnostics: dict = {}
 
     for src_v in range(n_valid):
         for tgt_v in range(n_valid):
@@ -1418,6 +921,15 @@ def compute_multivariate_dspte_matrix(
             delay_matrix[src_orig, tgt_orig] = optimal_delay
             te_profiles[(src_v, tgt_v)] = te_profile
 
+            conditioner_symbols_per_pair[(src_v, tgt_v)] = pair_meta["conditioner_symbols"]
+            pair_diagnostics[(src_v, tgt_v)] = {
+                "valid": pair_meta["valid"], "invalid_reason": pair_meta["invalid_reason"],
+                "n_conditioners": pair_meta["n_conditioners"], "table_shape": pair_meta["table_shape"],
+                "conditioner_roi_names": [roi_names[valid_indices[v]] for v in cond_v_indices],
+                "pca_meta": pair_meta["pca_meta"],
+            }
+            if not pair_meta["valid"]:
+                delay_matrix[src_orig, tgt_orig] = np.nan
             all_sparsity.append(pair_meta["mean_sparsity_pct"])
             all_mean_count_occupied.append(pair_meta["mean_count_occupied"])
             if pair_meta["majority_fallback"]:
@@ -1516,6 +1028,12 @@ def compute_multivariate_dspte_matrix(
         #   across a config change).
         # ------------------------------------------------------------------
         "z_composite_per_pair": z_composite_per_pair,
+        "conditioner_symbols_per_pair": conditioner_symbols_per_pair,
+        "pair_diagnostics": pair_diagnostics,
+        "valid_roi_mask": valid_mask,
+        "valid_edge_mask": np.isfinite(EC_matrix) & ~np.eye(len(EC_matrix), dtype=bool),
+        "embedding_delay": tau_min,
+        "conditioner_quantizer": "per_pc_quantiles_v1",
         "conditioning_config_hash": compute_conditioning_config_hash(
             config, "phase_2", k0
         ),

@@ -551,11 +551,10 @@ stage_e_transfer_entropy:
   # See TRANSFER_ENTROPY_PROGRESS.md Section 7.1 for design rationale.
   # --------------------------------------------------------------------------
   phase_2:
-    # Sparsity guard for conditional TE (Section 7.2.1).
-    # If > sparsity_fallback_threshold fraction of cells are zero in the
-    # (n+2)-dimensional contingency table, fall back to bivariate dSPTE for
-    # that pair at that lag. Log fallback count per window.
-    sparsity_fallback_threshold: 0.95   # Ex: 80% zero cells → fallback to Phase 1
+    # Legacy sparsity threshold retained for configuration compatibility.
+    # Conditional TE no longer falls back to bivariate TE. Unsupported tables
+    # are unavailable; the support floor is three samples per possible cell.
+    sparsity_fallback_threshold: 0.95  # legacy argument; conditioning is never dropped
 
     # τ divergence check (Section 7.1.1).
     # If max(τ) > tau_divergence_ratio × min(τ) across ROIs, emit a WARNING.
@@ -664,18 +663,15 @@ stage_e_transfer_entropy:
     # At k₀=4: 256 cells → ~5.2 samples/cell (adequate threshold ≥5).
     conditional_pca:
       enabled: true
-      n_components: 1           # 1 → 4D table; increase to 2 only if T' > 3000
+      n_components: 1  # separate PC axes; two PCs at k0=4 require >3372 embedded samples
       min_explained_var_warning_pct: 60  # warn if PC1 < 60% amplitude embedding variance
 
-    # Sparsity fallback threshold (fraction of zero cells in conditional table).
-    # Mirrors phase_2.sparsity_fallback_threshold.  When exceeded, the pair
-    # falls back to bivariate amplitude TE (Phase 3 amplitude branch logic).
+    # Legacy sparsity argument retained for configuration compatibility.
+    # Unsupported estimates are unavailable; conditioning is never dropped.
     sparsity_fallback_threshold: 0.95
 
-    # Minimum samples per occupied cell in the conditional table.
-    # Used for the mean_count_occupied diagnostic log; does not trigger fallback
-    # (the sparsity_fallback_threshold above controls fallback logic).
-    min_samples_per_cell: 5
+    # The conservative support floor is conditional_te.MIN_SAMPLES_PER_CELL:
+    # three observations per possible joint-table cell at every searched lag.
 
     # Symbol entropy threshold below which an ROI's symbolic sequence is
     # flagged as degenerate (all samples mapping to ≤2 codewords).
@@ -695,18 +691,14 @@ stage_e_transfer_entropy:
     # values pending review — see the "Deferred Work Runbook" at the end of
     # TRANSFER_ENTROPY_PROGRESS.md Section 10.
     #
-    # Design (TRENTOOL / Lindner et al. circular-shift convention):
-    #   ETE = TE_raw - mean(TE_surrogate_null)
-    # The lag u_opt is FIXED from the real-data multidelay search (not
-    # re-searched per surrogate) — this is the standard surrogate-testing
-    # convention: it avoids the upward bias that re-maximising over u_max
-    # independent lags on every one of 500 null realisations would introduce.
-    # ------------------------------------------------------------------------
+    # ETE subtracts the mean/median of surrogate maximum TE values.
+    # Every surrogate repeats the full lag search on the same target times.
+    # Source shifts exclude the searched lag range plus a near-zero margin.
     ete:
       n_surrogates: 500              # circular-shift surrogates per pair per window
       surrogate_method: "circular_shift"
       min_shift_fraction: 0.05       # min |shift| as a fraction of T' (avoids near-zero shifts that leave S_x nearly unchanged)
-      fixed_lag_from_raw: true       # u_opt taken from the real-data delay_matrix, never re-searched per surrogate
+      # Observed and surrogate statistics both maximize over the configured lag range.
       floor_estimator: "mean"        # null floor = mean(null_distribution); alternative: "median"
       clip_negative: false           # ETE stays signed (negative ETE is informative: raw TE was AT or BELOW the chance floor)
       p_value_alternative: "greater" # one-sided: fraction of null >= raw_te

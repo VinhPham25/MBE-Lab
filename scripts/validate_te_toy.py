@@ -105,7 +105,7 @@ def pca_sign_probe(multivariate):
     np.add.at(contingency, (positive, negative), 1)
     bijective = bool(np.all((contingency > 0).sum(axis=0) <= 1)
                      and np.all((contingency > 0).sum(axis=1) <= 1))
-    assert not bijective
+    assert bijective
     return {"partitions_equivalent_up_to_relabeling": bijective,
             "contingency_positive_vs_negative_scores": contingency,
             "scope": "Diagnostic counterexample using an illustrative codebook."}
@@ -135,32 +135,28 @@ def inspect_saved_missing_rois():
 
 
 def lag_selection_probe(raw_meta, matrices, multivariate, ete):
-    """Compare fixed-lag and max-search nulls for one null-data pair."""
+    """Compare selected-lag and matched-max nulls on identical target times."""
+    from conditional_te import lag_profiles
     source, target = raw_meta["symbol_seqs"][:2]
-    z = [raw_meta["z_composite_per_pair"][(0, 1)]]
+    z = raw_meta["conditioner_symbols_per_pair"][(0, 1)]
     k0 = raw_meta["k0"]
     lag = int(matrices["delay"][0, 1])
     observed = float(matrices["raw"][0, 1])
     n_surrogates = 99
+    u_max = len(raw_meta["te_profiles"][(0, 1)])
+    min_shift = u_max + max(1, round(.05 * len(source)))
     rng = np.random.default_rng(42)
-    fixed, searched = [], []
-    for _ in range(n_surrogates):
-        shifted = ete.generate_circular_shift_surrogate(
-            source, max(1, round(0.05 * len(source))), rng)
-        profile = np.asarray([
-            multivariate.compute_conditional_dspte_at_lag(
-                shifted, target, z, u, k0, sparsity_threshold=0.95)[0]
-            for u in range(1, 301)])
-        fixed.append(profile[lag - 1])
-        searched.append(profile.max())
+    shifts = rng.integers(min_shift, len(source) - min_shift + 1, n_surrogates)
+    shifted = np.array([np.roll(source, shift) for shift in shifts])
+    profiles = lag_profiles(shifted, target, z, k0, range(1, u_max + 1))
     return {"pair": [0, 1], "selected_lag_samples": lag,
-            "n_surrogates": n_surrogates, "searched_lags": 300,
+            "n_surrogates": n_surrogates, "searched_lags": u_max,
             "observed_raw_nats": observed,
-            "plus_one_p_fixed_selected_lag":
-            (1 + int(np.count_nonzero(np.asarray(fixed) >= observed))) / 100,
-            "plus_one_p_repeat_max_search":
-            (1 + int(np.count_nonzero(np.asarray(searched) >= observed))) / 100,
-            "scope": "Same 99 shifts for both nulls; codebook/PCA held fixed. Single pair only; not a complete conditional-null validation."}
+            "plus_one_p_fixed_selected_lag": float((1 + np.count_nonzero(profiles[:, lag-1] >= observed)) / 100),
+            "plus_one_p_repeat_max_search": float((1 + np.count_nonzero(profiles.max(axis=1) >= observed)) / 100),
+            "scope": "Same shifts, common target times, fixed codebook/PCA. Diagnostic for one null pair only."}
+
+
 
 
 def inspect_cached_first_windows(p4, config):
@@ -232,7 +228,7 @@ def main():
                       TE / "phase_1/01_bivariate_dspte_core.py",
                       TE / "phase_2/06_multivariate_dspte.py",
                       TE / "phase_4/14_amplitude_dste.py",
-                      TE / "11_symbolic_ete_core.py")},
+                      TE / "11_symbolic_ete_core.py", TE / "conditional_te.py")},
         "numpy_version": np.__version__, "scipy_version": scipy.__version__,
         "seed": 42, "sfreq_hz": 25.0, "n_samples_per_roi": 1351,
         "duration_s": 54.0, "roi_names": ["LPFC", "CPFC", "RPFC", "LM1", "SMA"],

@@ -386,8 +386,8 @@ def write_report(path, report):
               "It uses a 95% Wilson interval over independent realizations, not over correlated edges. "
               "A 20-seed pilot can expose gross failures but cannot certify a 5% target even with zero failures. "
               "Sensitivity/lag acceptance targets and larger held-out calibration remain decisions for the advisor.", "",
-              "No production estimator, preprocessing, surrogate method, or lag-selection behavior was changed. "
-              "Reported production p-values retain the known selected-lag issue. "
+              "The repaired pipeline uses separate PCA-score quantizers, explicit unsupported/missing estimates, "
+              "common target times across lags, and matched surrogate maximum searches with plus-one p-values. "
               "A successful runner exit means execution completed; inspect the scientific PASS/FAIL/INCONCLUSIVE results.", "",
               "Rerun: `.venv/bin/python scripts/validate_te_baseline.py`. "
               "Use `--n-seeds` and `--output-dir` for a larger independent run; existing inputs are verified before reuse.", ""]
@@ -432,10 +432,50 @@ def plot_summary(path, report):
         ax.grid(axis="y", alpha=0.2)
         ax.legend(fontsize=8)
     fig.suptitle(f"Layer A pilot: {report['n_seeds']} independent realizations per scenario", fontsize=14)
-    fig.supxlabel("Source: saved Layer A v1 runs; BH across 20 edges per run. PCA challenge scores only X↔Y.\n"
+    fig.supxlabel("Source: saved Layer A v2 runs; BH across 20 edges per run. PCA challenge scores only X↔Y.\n"
                   "Reference knows the lag and feature family; it uses signed signals. These are different inference procedures.", fontsize=9)
     fig.savefig(path, dpi=160)
     plt.close(fig)
+
+
+def evaluate_fixture(task):
+    """Evaluate one independent realization; only its own files are written."""
+    import logging
+    import warnings
+    logging.disable(logging.CRITICAL)
+    warnings.filterwarnings("ignore", category=RuntimeWarning)
+    case, seed, n_samples, config, fixtures, run = task
+    p4 = load_module("baseline_worker_p4", TE / "phase_4/14_amplitude_dste.py")
+    ete = load_module("baseline_worker_ete", TE / "11_symbolic_ete_core.py")
+    core, multivariate = p4._get_core(), p4._get_multivariate()
+    signal = config["stage_e_transfer_entropy"]["signal"]
+    started = time.perf_counter()
+    x, truth, assessed, metadata = make_fixture(case, seed, n_samples)
+    name = f"{case}_seed-{seed}_n-{n_samples}.npz"
+    fixture_hash = persist_fixture(fixtures / name, x, truth, assessed, metadata)
+    reference_te, reference_p = regression_reference(x, case == "nonlinear_one_edge")
+    matrices, meta = ete.compute_symbolic_ete_matrix(
+        p4.compute_amplitude_conditional_dste_matrix, x, config, ROI_NAMES, "phase_4")
+    raw_meta = meta["raw_metadata"]
+    amp, taus = p4.extract_amplitude_matrix(x, config)
+    embedded = [core.uniform_embed(a, signal["embedding_dimension"], min(taus)) for a in amp]
+    evr = [multivariate.compress_conditioners_pca(
+        [embedded[i] for i in range(5) if i not in (s, t)])[1]["cumulative_explained_variance"]
+        for s in range(5) for t in range(5) if s != t]
+    matrix_name = f"{case}_seed-{seed}_matrices.npz"
+    np.savez_compressed(run / matrix_name, **matrices,
+                        reference_te=reference_te, reference_p=reference_p)
+    record = {"case": case, "seed": seed, "fixture": name, "fixture_sha256": fixture_hash,
+              "matrices": matrix_name,
+              "pipeline": score(rejection_mask(matrices["p_value"]), truth, assessed, matrices["p_value"]),
+              "reference": score(rejection_mask(reference_p), truth, assessed, reference_p),
+              "true_edge_lag_errors_samples": np.abs(matrices["delay"][truth] - LAG).tolist(),
+              "ng_ndis": raw_meta["nDis"],
+              "ng_target_met": bool(raw_meta["nDis"] < config["stage_e_transfer_entropy"]["phase_4"]["ndis_threshold"]),
+              "mean_pc1_evr": float(np.mean(evr)),
+              "n_pairs_fallback": raw_meta["n_pairs_fallback"],
+              "elapsed_seconds": time.perf_counter() - started}
+    return record
 
 
 def main():
@@ -444,7 +484,11 @@ def main():
     parser.add_argument("--seed-start", type=int, default=1000)
     parser.add_argument("--n-samples", type=int, default=1351)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "data/simulated/te_baseline")
+    parser.add_argument("--workers", type=int, default=1, help="Independent benchmark worker processes.")
+    parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("Need at least one worker.")
     if args.n_seeds < 1 or args.n_samples <= 300:
         parser.error("Need positive n-seeds and more than 300 samples.")
     import logging
@@ -465,49 +509,26 @@ def main():
     fixtures.mkdir(parents=True, exist_ok=True)
     run = out / "runs" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     run.mkdir(parents=True)
-    report = {"protocol": "layer_a_v1", "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+    report = {"protocol": "layer_a_v2", "generated_at_utc": datetime.now(timezone.utc).isoformat(),
               "n_seeds": args.n_seeds, "seed_start": args.seed_start, "n_samples": args.n_samples,
               "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "config": config["stage_e_transfer_entropy"], "config_sha256": sha256(ROOT / "config.yaml"),
               "source_sha256": {str(p.relative_to(ROOT)): sha256(p) for p in
                   (Path(__file__).resolve(), ROOT / "scripts/validate_te_toy.py", TE / "utils_te.py",
                    TE / "phase_1/01_bivariate_dspte_core.py", TE / "phase_2/06_multivariate_dspte.py",
-                   TE / "phase_4/14_amplitude_dste.py", TE / "11_symbolic_ete_core.py")},
+                   TE / "phase_4/14_amplitude_dste.py", TE / "11_symbolic_ete_core.py", TE / "conditional_te.py")},
               "numpy_version": np.__version__, "analytic_checks": analytic_checks(core, multivariate),
               "boundary_checks": boundary_checks(p4, config),
               "pca_compression_control": pca_compression_control(core, multivariate), "records": []}
     print(f"Analytic checks: {sum(c['pass'] for c in report['analytic_checks'])}/{len(report['analytic_checks'])}", flush=True)
-    for case in CASES:
-        for seed in range(args.seed_start, args.seed_start + args.n_seeds):
-            started = time.perf_counter()
-            x, truth, assessed, metadata = make_fixture(case, seed, args.n_samples)
-            name = f"{case}_seed-{seed}_n-{args.n_samples}.npz"
-            fixture_hash = persist_fixture(fixtures / name, x, truth, assessed, metadata)
-            reference_te, reference_p = regression_reference(x, case == "nonlinear_one_edge")
-            matrices, meta = ete.compute_symbolic_ete_matrix(
-                p4.compute_amplitude_conditional_dste_matrix, x, config, ROI_NAMES, "phase_4")
-            raw_meta = meta["raw_metadata"]
-            amp, taus = p4.extract_amplitude_matrix(x, config)
-            embedded = [core.uniform_embed(a, signal["embedding_dimension"], min(taus)) for a in amp]
-            evr = [multivariate.compress_conditioners_pca(
-                [embedded[i] for i in range(5) if i not in (s, t)])[1]["cumulative_explained_variance"]
-                for s in range(5) for t in range(5) if s != t]
-            matrix_name = f"{case}_seed-{seed}_matrices.npz"
-            np.savez_compressed(run / matrix_name, **matrices,
-                                reference_te=reference_te, reference_p=reference_p)
-            record = {"case": case, "seed": seed, "fixture": name, "fixture_sha256": fixture_hash,
-                      "matrices": matrix_name,
-                      "pipeline": score(rejection_mask(matrices["p_value"]), truth, assessed, matrices["p_value"]),
-                      "reference": score(rejection_mask(reference_p), truth, assessed, reference_p),
-                      "true_edge_lag_errors_samples": np.abs(matrices["delay"][truth] - LAG).tolist(),
-                      "ng_ndis": raw_meta["nDis"],
-                      "ng_target_met": bool(raw_meta["nDis"] < config["stage_e_transfer_entropy"]["phase_4"]["ndis_threshold"]),
-                      "mean_pc1_evr": float(np.mean(evr)),
-                      "n_pairs_fallback": raw_meta["n_pairs_fallback"],
-                      "elapsed_seconds": time.perf_counter() - started}
+    tasks = [(case, seed, args.n_samples, config, fixtures, run)
+             for case in args.cases for seed in range(args.seed_start, args.seed_start + args.n_seeds)]
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=args.workers) as executor:
+        for record in executor.map(evaluate_fixture, tasks):
             report["records"].append(record)
-            (run / "results.partial.json").write_text(json.dumps(json_safe(report), indent=2, allow_nan=False) + "\n")
-            print(f"{case} seed={seed}: pipeline extra={record['pipeline']['false_positives']} "
+            (run / "results.partial.json").write_text(json.dumps(json_safe(report), indent=2, allow_nan=False))
+            print(f"{record['case']} seed={record['seed']}: pipeline extra={record['pipeline']['false_positives']} "
                   f"reference extra={record['reference']['false_positives']} ({record['elapsed_seconds']:.1f}s)", flush=True)
     report["summary"] = summarize(report["records"])
     (run / "results.json").write_text(json.dumps(json_safe(report), indent=2, allow_nan=False) + "\n")

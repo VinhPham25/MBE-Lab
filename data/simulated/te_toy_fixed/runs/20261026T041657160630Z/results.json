@@ -1,0 +1,1130 @@
+{
+  "protocol": "layer_a_v2",
+  "generated_at_utc": "2026-10-26T04:16:57.160821+00:00",
+  "n_seeds": 1,
+  "seed_start": 42,
+  "n_samples": 1351,
+  "commit": "96ec5c784eecf2c90c8aebffe9c3cd34899a1984",
+  "config": {
+    "paths": {
+      "output_root": "outputs/stage_e_transfer_entropy"
+    },
+    "subjects": {
+      "Expert": [
+        "A1",
+        "A2",
+        "R7",
+        "R8",
+        "R9",
+        "R11",
+        "R12"
+      ],
+      "Novice": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+        "R6"
+      ],
+      "excluded": [
+        "R10"
+      ]
+    },
+    "signal": {
+      "sfreq": 25.0,
+      "embedding_dimension": 2,
+      "embedding_delay_method": "autocorr_1_over_e",
+      "u_max": 300
+    },
+    "narrowband_filter": {
+      "enabled": true,
+      "apply_to_phase": true,
+      "apply_to_amplitude": false,
+      "f_lo": 0.01,
+      "f_hi": 0.1,
+      "order": 3
+    },
+    "window": {
+      "size_s": 54,
+      "size_samples": 1350,
+      "stride_samples": 1350,
+      "min_samples": 1350
+    },
+    "symbolisation": {
+      "ndis_threshold": 0.05,
+      "k0_min": 2,
+      "k0_max_bivariate": 35,
+      "k0_max_multivariate": 4,
+      "ng_max_iterations": 500,
+      "ng_learning_rate_i": 0.5,
+      "ng_learning_rate_f": 0.01,
+      "ng_neighbourhood_i": 10.0,
+      "ng_neighbourhood_f": 0.1
+    },
+    "statistics": {
+      "fdr_method": "indep",
+      "alpha": 0.05,
+      "n_connections": 20,
+      "min_subjects_normality": 3,
+      "min_subjects_anova": 3,
+      "min_groups_anova": 2,
+      "h1_primary_trial": "Tr_1",
+      "h0_max_nan_subjects": 2,
+      "h0_check_connection_idx": 0,
+      "hiv_max_windows": 3,
+      "hiv_min_trials": 2
+    },
+    "comparison": {
+      "primary_strategy": "subject_mean",
+      "sensitivity_strategy": "first_window"
+    },
+    "phase_2": {
+      "sparsity_fallback_threshold": 0.95,
+      "tau_divergence_ratio": 2.0,
+      "degenerate_entropy_threshold": 1.0,
+      "conditional_pca": {
+        "enabled": true,
+        "n_components": 1,
+        "min_explained_var_warning_pct": 60
+      },
+      "batch_log_filename": "multivariate_te_batch_log.json",
+      "window_slow_threshold_s": 120
+    },
+    "phase_3": {
+      "fusion_mode": "fixed",
+      "w_phase": 0.3,
+      "w_amplitude": 0.7
+    },
+    "phase_4": {
+      "k0_max": 4,
+      "ndis_threshold": 0.05,
+      "envelope_normalize": true,
+      "conditional_pca": {
+        "enabled": true,
+        "n_components": 1,
+        "min_explained_var_warning_pct": 60
+      },
+      "sparsity_fallback_threshold": 0.95,
+      "degenerate_entropy_threshold": 1.0,
+      "tau_divergence_ratio": 3.0,
+      "ete": {
+        "n_surrogates": 500,
+        "surrogate_method": "circular_shift",
+        "min_shift_fraction": 0.05,
+        "floor_estimator": "mean",
+        "clip_negative": false,
+        "p_value_alternative": "greater",
+        "random_seed_base": 42
+      }
+    },
+    "idtxl_validation": {
+      "max_lag_sources": 10,
+      "max_lag_target": 10,
+      "kraskov_k": 4,
+      "n_perm_max_stat": 50,
+      "n_perm_min_stat": 50,
+      "n_perm_omnibus": 100,
+      "n_perm_max_seq": 50,
+      "num_threads": "USE_ALL"
+    },
+    "significance_methods": {
+      "gc": {
+        "label": "Stage D Linear GC",
+        "kind": "gc",
+        "raw_matrix_fn": null,
+        "has_ete": false,
+        "has_analytic_significance": true,
+        "connectivity_dir": null,
+        "group_dir": null,
+        "significance_dir": "gc_significance",
+        "executed_raw": true,
+        "executed_ete_or_significance": false,
+        "ai_loader": {
+          "kind": "gc_windowed"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "gc_ai_statistics",
+        "ai_viz_dir": "gc_ai_viz",
+        "h1_loader": {
+          "kind": "stage_d_csv",
+          "dir_key": "statistics",
+          "filename": "H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_2": {
+        "label": "Phase 2 \u2014 Multivariate dSPTE (phase)",
+        "kind": "symbolic_te",
+        "raw_matrix_fn": "phase_2/06_multivariate_dspte.py:compute_multivariate_dspte_matrix",
+        "has_ete": true,
+        "has_analytic_significance": false,
+        "connectivity_dir": "phase_2_connectivity",
+        "group_dir": "phase_2_group",
+        "ete_connectivity_dir": "phase_2_ete_connectivity",
+        "ete_group_dir": "phase_2_ete_group",
+        "executed_raw": true,
+        "executed_ete_or_significance": true,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_2_group",
+          "exp_filename": "B_Exp_multivariate_mean.npz",
+          "nov_filename": "B_Nov_multivariate_mean.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_2_ai_statistics",
+        "ai_viz_dir": "phase_2_ai_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_2_statistics",
+          "filename": "H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_4": {
+        "label": "Phase 4 \u2014 Multivariate Conditional Amplitude dSTE",
+        "kind": "symbolic_te",
+        "raw_matrix_fn": "phase_4/14_amplitude_dste.py:compute_amplitude_conditional_dste_matrix",
+        "has_ete": true,
+        "has_analytic_significance": false,
+        "connectivity_dir": "phase_4_connectivity",
+        "group_dir": "phase_4_group",
+        "ete_connectivity_dir": "phase_4_ete_connectivity",
+        "ete_group_dir": "phase_4_ete_group",
+        "executed_raw": true,
+        "executed_ete_or_significance": true,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_4_group",
+          "exp_filename": "B_Exp_amplitude_mean.npz",
+          "nov_filename": "B_Nov_amplitude_mean.npz"
+        },
+        "ai_track": false,
+        "ai_stats_dir": "phase_4_statistics",
+        "ai_viz_dir": "phase_4_viz"
+      },
+      "phase_4_raw": {
+        "label": "Phase 4 \u2014 Amplitude dSTE (raw magnitude)",
+        "kind": "symbolic_te",
+        "has_ete": false,
+        "has_analytic_significance": false,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_4_group",
+          "exp_filename": "B_Exp_amplitude_mean.npz",
+          "nov_filename": "B_Nov_amplitude_mean.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_4_statistics",
+        "ai_viz_dir": "phase_4_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_4_statistics",
+          "filename": "H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_4_ete": {
+        "label": "Phase 4 \u2014 Amplitude dSTE (ETE, floor-corrected)",
+        "kind": "symbolic_te",
+        "has_ete": false,
+        "has_analytic_significance": false,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_4_ete_group",
+          "exp_filename": "B_Exp_ete_mean_ete_connectivity.npz",
+          "nov_filename": "B_Nov_ete_mean_ete_connectivity.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_4_ete_statistics",
+        "ai_viz_dir": "phase_4_ete_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_4_ete_statistics",
+          "filename": "ete_H1_expert_vs_novice.csv"
+        }
+      },
+      "phase_2_ete": {
+        "label": "Phase 2 \u2014 Multivariate dSPTE (ETE, floor-corrected)",
+        "kind": "symbolic_te",
+        "has_ete": false,
+        "has_analytic_significance": false,
+        "ai_loader": {
+          "kind": "symbolic_mean_npz",
+          "group_dir": "phase_2_ete_group",
+          "exp_filename": "B_Exp_ete_mean_ete_connectivity.npz",
+          "nov_filename": "B_Nov_ete_mean_ete_connectivity.npz"
+        },
+        "ai_track": true,
+        "ai_stats_dir": "phase_2_ete_statistics",
+        "ai_viz_dir": "phase_2_ete_viz",
+        "h1_loader": {
+          "kind": "output_subdir_csv",
+          "dir_key": "phase_2_ete_statistics",
+          "filename": "ete_H1_expert_vs_novice.csv"
+        }
+      }
+    },
+    "output_subdirs": {
+      "roi_signals": "expert-novice/roi_signals",
+      "phase_1_raw": "expert-novice/phase_1_bivariate_dspte/te_raw",
+      "phase_1_connectivity": "expert-novice/phase_1_bivariate_dspte/te_connectivity",
+      "phase_1_codebook": "expert-novice/phase_1_bivariate_dspte/codebook",
+      "phase_1_group": "expert-novice/phase_1_bivariate_dspte/group",
+      "phase_1_statistics": "expert-novice/phase_1_bivariate_dspte/statistics",
+      "phase_1_viz": "expert-novice/phase_1_bivariate_dspte/visualizations",
+      "phase_2_connectivity": "expert-novice/phase_2_multivariate_dspte/te_connectivity",
+      "phase_2_group": "expert-novice/phase_2_multivariate_dspte/group",
+      "phase_2_statistics": "expert-novice/phase_2_multivariate_dspte/statistics",
+      "phase_2_viz": "expert-novice/phase_2_multivariate_dspte/visualizations",
+      "phase_3_connectivity": "expert-novice/phase_3_bimodal_dspte/te_connectivity",
+      "phase_3_group": "expert-novice/phase_3_bimodal_dspte/group",
+      "phase_3_statistics": "expert-novice/phase_3_bimodal_dspte/statistics",
+      "phase_3_viz": "expert-novice/phase_3_bimodal_dspte/visualizations",
+      "phase_4_connectivity": "expert-novice/phase_4_amplitude_dste/te_connectivity",
+      "phase_4_group": "expert-novice/phase_4_amplitude_dste/group",
+      "phase_4_statistics": "expert-novice/phase_4_amplitude_dste/statistics",
+      "phase_4_viz": "expert-novice/phase_4_amplitude_dste/visualizations",
+      "cross_phase": "expert-novice/cross_phase_comparison",
+      "phase_4_ete_connectivity": "expert-novice/phase_4_amplitude_dste/ete_connectivity",
+      "phase_4_ete_group": "expert-novice/phase_4_amplitude_dste/ete_group",
+      "phase_4_ete_statistics": "expert-novice/phase_4_amplitude_dste/ete_statistics",
+      "phase_4_ete_viz": "expert-novice/phase_4_amplitude_dste/ete_visualizations",
+      "phase_2_ete_connectivity": "expert-novice/phase_2_multivariate_dspte/ete_connectivity",
+      "phase_2_ete_group": "expert-novice/phase_2_multivariate_dspte/ete_group",
+      "phase_2_ete_statistics": "expert-novice/phase_2_multivariate_dspte/ete_statistics",
+      "phase_2_ete_viz": "expert-novice/phase_2_multivariate_dspte/ete_visualizations",
+      "gc_significance": "expert-novice/gc_significance",
+      "cross_method_significance": "expert-novice/cross_method_significance",
+      "gc_ai_statistics": "expert-novice/gc_significance/ai_statistics",
+      "gc_ai_viz": "expert-novice/gc_significance/ai_visualizations",
+      "phase_2_ai_statistics": "expert-novice/phase_2_multivariate_dspte/ai_statistics",
+      "phase_2_ai_viz": "expert-novice/phase_2_multivariate_dspte/ai_visualizations",
+      "dummy_method_group": "expert-novice/_dummy_method_10_12_proof/group",
+      "dummy_method_ai_statistics": "expert-novice/_dummy_method_10_12_proof/ai_statistics",
+      "dummy_method_ai_viz": "expert-novice/_dummy_method_10_12_proof/ai_visualizations"
+    }
+  },
+  "config_sha256": "7541f1f7f0818cbfb931f203f34c0b22d6a1f44437d65aff41e1bc0a5556d18e",
+  "source_sha256": {
+    "scripts/validate_te_baseline.py": "333c01d6044c02622ad1cb8c2a3ac233d1472ddbce25b89da8fc258c5209d3b8",
+    "scripts/validate_te_toy.py": "3028766984c7b72d2a3bfcdbbcb70a670e3d5a68f10090069d1a7c40cb862194",
+    "code/stage_e_transfer_entropy/utils_te.py": "428128eef176f1f443e715cd5f1b3009d028b220167d896394bec45e6041e07d",
+    "code/stage_e_transfer_entropy/phase_1/01_bivariate_dspte_core.py": "44dced3e86f36394cc69c4fa23345dd37e430706986d8d1bf7007dc9f7719f24",
+    "code/stage_e_transfer_entropy/phase_2/06_multivariate_dspte.py": "e517df1593495536156ee3e414828d9b8a42c4ca1d9bed4f8d32e09f67dad17d",
+    "code/stage_e_transfer_entropy/phase_4/14_amplitude_dste.py": "fb06109c0ab3f413fd370fc1870ba95955043926a57e6ba3f87b4cc835cca3b6",
+    "code/stage_e_transfer_entropy/11_symbolic_ete_core.py": "7cbafde36e9e45a13cafe3bc0dd1291b9a6d84f2e4263ee7f2bb08f6e8b8d714",
+    "code/stage_e_transfer_entropy/conditional_te.py": "d96d3d9c832af126bfdadf77aa679358238dc33ea0860b4299e7c3e6fce02878"
+  },
+  "numpy_version": "2.4.1",
+  "analytic_checks": [
+    {
+      "test": "independent_symbols",
+      "seed": 0,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 2.7759675297112096e-05,
+      "pipeline_nats": 2.7759675299369314e-05,
+      "pass": true
+    },
+    {
+      "test": "delayed_copy_forward",
+      "seed": 0,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6931299177160717,
+      "pipeline_nats": 0.6931299177160704,
+      "pass": true
+    },
+    {
+      "test": "delayed_copy_reverse",
+      "seed": 0,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 8.125616352039344e-05,
+      "pipeline_nats": 8.125616352000087e-05,
+      "pass": true
+    },
+    {
+      "test": "irrelevant_conditioner",
+      "seed": 0,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6931074402767532,
+      "pipeline_nats": 0.6931074402767536,
+      "pass": true
+    },
+    {
+      "test": "common_cause_fully_conditioned",
+      "seed": 0,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": -2.220446049250313e-16,
+      "pipeline_nats": 0.0,
+      "pass": true
+    },
+    {
+      "test": "xor_unconditioned",
+      "seed": 0,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 5.548527325149877e-06,
+      "pipeline_nats": 5.548527328118139e-06,
+      "pass": true
+    },
+    {
+      "test": "xor_conditioned",
+      "seed": 0,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6931277622213861,
+      "pipeline_nats": 0.6931277622213857,
+      "pass": true
+    },
+    {
+      "test": "gaussian_analytic_reference",
+      "seed": 0,
+      "population_te_nats": 0.24734812091805355,
+      "reference_nats": 0.25063821682687026,
+      "pass": true
+    },
+    {
+      "test": "independent_symbols",
+      "seed": 1,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 8.13934601939792e-06,
+      "pipeline_nats": 8.139346023305498e-06,
+      "pass": true
+    },
+    {
+      "test": "delayed_copy_forward",
+      "seed": 1,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6931187718961831,
+      "pipeline_nats": 0.6931187718961834,
+      "pass": true
+    },
+    {
+      "test": "delayed_copy_reverse",
+      "seed": 1,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 3.384104378234554e-05,
+      "pipeline_nats": 3.384104378255107e-05,
+      "pass": true
+    },
+    {
+      "test": "irrelevant_conditioner",
+      "seed": 1,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6930860037029012,
+      "pipeline_nats": 0.6930860037028996,
+      "pass": true
+    },
+    {
+      "test": "common_cause_fully_conditioned",
+      "seed": 1,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 0.0,
+      "pipeline_nats": 0.0,
+      "pass": true
+    },
+    {
+      "test": "xor_unconditioned",
+      "seed": 1,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 1.3513224046413086e-06,
+      "pipeline_nats": 1.3513224008687122e-06,
+      "pass": true
+    },
+    {
+      "test": "xor_conditioned",
+      "seed": 1,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6930842769168919,
+      "pipeline_nats": 0.6930842769168915,
+      "pass": true
+    },
+    {
+      "test": "gaussian_analytic_reference",
+      "seed": 1,
+      "population_te_nats": 0.24734812091805355,
+      "reference_nats": 0.24879729967306385,
+      "pass": true
+    },
+    {
+      "test": "independent_symbols",
+      "seed": 2,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 5.236390302387761e-05,
+      "pipeline_nats": 5.236390302345434e-05,
+      "pass": true
+    },
+    {
+      "test": "delayed_copy_forward",
+      "seed": 2,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6931063930804495,
+      "pipeline_nats": 0.6931063930804504,
+      "pass": true
+    },
+    {
+      "test": "delayed_copy_reverse",
+      "seed": 2,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 3.550176561439855e-05,
+      "pipeline_nats": 3.550176561451788e-05,
+      "pass": true
+    },
+    {
+      "test": "irrelevant_conditioner",
+      "seed": 2,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6930383439401551,
+      "pipeline_nats": 0.6930383439401545,
+      "pass": true
+    },
+    {
+      "test": "common_cause_fully_conditioned",
+      "seed": 2,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 0.0,
+      "pipeline_nats": 0.0,
+      "pass": true
+    },
+    {
+      "test": "xor_unconditioned",
+      "seed": 2,
+      "population_te_nats": 0.0,
+      "entropy_reference_nats": 7.428561129341205e-06,
+      "pipeline_nats": 7.4285611246783424e-06,
+      "pass": true
+    },
+    {
+      "test": "xor_conditioned",
+      "seed": 2,
+      "population_te_nats": 0.6931471805599453,
+      "entropy_reference_nats": 0.6930594499597005,
+      "pipeline_nats": 0.6930594499597016,
+      "pass": true
+    },
+    {
+      "test": "gaussian_analytic_reference",
+      "seed": 2,
+      "population_te_nats": 0.24734812091805355,
+      "reference_nats": 0.24601133424241223,
+      "pass": true
+    }
+  ],
+  "boundary_checks": [
+    {
+      "test": "constant_roi",
+      "pass": true,
+      "detail": "Constant ROI should have zero raw transfer."
+    },
+    {
+      "test": "missing_roi",
+      "pass": true,
+      "detail": "Unavailable connections should be marked unavailable, not numeric zero."
+    },
+    {
+      "test": "too_short",
+      "pass": true,
+      "detail": "Explicit rejection: ValueError: Insufficient samples for the configured embedding and lag search."
+    }
+  ],
+  "pca_compression_control": [
+    {
+      "seed": 1000,
+      "full_conditioners_driver_r2": 1.0,
+      "pc1_driver_r2": 5.292834416342277e-05,
+      "pc1_explained_variance": 0.5850451193820991,
+      "challenge_verified": true
+    },
+    {
+      "seed": 1001,
+      "full_conditioners_driver_r2": 1.0,
+      "pc1_driver_r2": 7.1082051083705145e-06,
+      "pc1_explained_variance": 0.5864002001138028,
+      "challenge_verified": true
+    },
+    {
+      "seed": 1002,
+      "full_conditioners_driver_r2": 1.0,
+      "pc1_driver_r2": 8.193626088726448e-05,
+      "pc1_explained_variance": 0.590222212079191,
+      "challenge_verified": true
+    }
+  ],
+  "records": [
+    {
+      "case": "independent_white",
+      "seed": 42,
+      "fixture": "independent_white_seed-42_n-1351.npz",
+      "fixture_sha256": "d8d7b95ccf6d121c952f49e5a6c4bb0214bb03f95a8f7f6b231db1782c68fbf1",
+      "matrices": "independent_white_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 0,
+        "false_positives": 1,
+        "true_edges": 0,
+        "nonedges": 20,
+        "invalid_inference_edges": 0,
+        "exact_graph": false
+      },
+      "reference": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 20,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [],
+      "ng_ndis": 0.35663118329067306,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.18001009659517545,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 14.213109624921344
+    },
+    {
+      "case": "independent_ar",
+      "seed": 42,
+      "fixture": "independent_ar_seed-42_n-1351.npz",
+      "fixture_sha256": "58a2213e6197ac5888dadcd28be9bc83745aef33aa347224f3cae5067aa990f0",
+      "matrices": "independent_ar_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 20,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "reference": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 20,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [],
+      "ng_ndis": 0.3124539197968894,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.2492816800658944,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 14.470017916988581
+    },
+    {
+      "case": "independent_slow_ar",
+      "seed": 42,
+      "fixture": "independent_slow_ar_seed-42_n-1351.npz",
+      "fixture_sha256": "6dcb70c80f0261ed0c7d0d6486e39bd988ada62f1166046338e66f3cf088c2f7",
+      "matrices": "independent_slow_ar_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 20,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "reference": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 20,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [],
+      "ng_ndis": 0.30718625119660126,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.34382446290877067,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 16.248493624967523
+    },
+    {
+      "case": "one_edge",
+      "seed": 42,
+      "fixture": "one_edge_seed-42_n-1351.npz",
+      "fixture_sha256": "d0e018fb4ad268d8269dc48a8c29d77cd07d4ae642799ccc3ef012df854b772b",
+      "matrices": "one_edge_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_edges": 1,
+        "nonedges": 19,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "reference": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_edges": 1,
+        "nonedges": 19,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [
+        0.0
+      ],
+      "ng_ndis": 0.3051656338440772,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.281314438203351,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 14.645496624987572
+    },
+    {
+      "case": "common_driver",
+      "seed": 42,
+      "fixture": "common_driver_seed-42_n-1351.npz",
+      "fixture_sha256": "59f349e36c19adb0508989b3e7e3ba0837d74c19568a46c242d10501dd57de06",
+      "matrices": "common_driver_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 2,
+        "false_positives": 0,
+        "true_edges": 2,
+        "nonedges": 18,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "reference": {
+        "true_positives": 2,
+        "false_positives": 0,
+        "true_edges": 2,
+        "nonedges": 18,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [
+        0.0,
+        0.0
+      ],
+      "ng_ndis": 0.32898012588483755,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.36000484108010167,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 14.67405858298298
+    },
+    {
+      "case": "chain",
+      "seed": 42,
+      "fixture": "chain_seed-42_n-1351.npz",
+      "fixture_sha256": "ad570c622ae2d8969fb1f37b88f429c1d53bfaf5278bd99c33c3af916d44dfd1",
+      "matrices": "chain_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 2,
+        "false_positives": 2,
+        "true_edges": 2,
+        "nonedges": 18,
+        "invalid_inference_edges": 0,
+        "exact_graph": false
+      },
+      "reference": {
+        "true_positives": 2,
+        "false_positives": 0,
+        "true_edges": 2,
+        "nonedges": 18,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [
+        1.0,
+        1.0
+      ],
+      "ng_ndis": 0.30308846386524796,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.31560306698338914,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 14.835146500030532
+    },
+    {
+      "case": "nonlinear_one_edge",
+      "seed": 42,
+      "fixture": "nonlinear_one_edge_seed-42_n-1351.npz",
+      "fixture_sha256": "8c5cbbe8ec02ced09385d38cf576dc7d69705c8a239c940a1cff15ad1222bd9c",
+      "matrices": "nonlinear_one_edge_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 1,
+        "nonedges": 19,
+        "invalid_inference_edges": 0,
+        "exact_graph": false
+      },
+      "reference": {
+        "true_positives": 1,
+        "false_positives": 0,
+        "true_edges": 1,
+        "nonedges": 19,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [
+        1.0
+      ],
+      "ng_ndis": 0.3248237016045808,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.27837656753781925,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 14.97149433393497
+    },
+    {
+      "case": "pca_common_driver",
+      "seed": 42,
+      "fixture": "pca_common_driver_seed-42_n-1351.npz",
+      "fixture_sha256": "beb56a7868f4c51f6a7fa84fd1fe0457843156f12fbdef832dd536d15585cc73",
+      "matrices": "pca_common_driver_seed-42_matrices.npz",
+      "pipeline": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 2,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "reference": {
+        "true_positives": 0,
+        "false_positives": 0,
+        "true_edges": 0,
+        "nonedges": 2,
+        "invalid_inference_edges": 0,
+        "exact_graph": true
+      },
+      "true_edge_lag_errors_samples": [],
+      "ng_ndis": 0.3208629508498012,
+      "ng_target_met": false,
+      "mean_pc1_evr": 0.39255790253244555,
+      "n_pairs_fallback": 0,
+      "elapsed_seconds": 15.157846665941179
+    }
+  ],
+  "summary": {
+    "independent_white": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 1.0,
+        "false_connections_min_max": [
+          1,
+          1
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 1,
+        "any_false_connection_rate": 1.0,
+        "any_false_connection_wilson_95": [
+          0.20654931437723745,
+          1.0
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 0.0,
+        "empty_network_5pct_gate": "FAIL"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "INCONCLUSIVE"
+      },
+      "median_true_edge_lag_error_samples": null,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.18001009659517545
+    },
+    "independent_ar": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "INCONCLUSIVE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "INCONCLUSIVE"
+      },
+      "median_true_edge_lag_error_samples": null,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.2492816800658944
+    },
+    "independent_slow_ar": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "INCONCLUSIVE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "INCONCLUSIVE"
+      },
+      "median_true_edge_lag_error_samples": null,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.34382446290877067
+    },
+    "one_edge": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "median_true_edge_lag_error_samples": 0.0,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.281314438203351
+    },
+    "common_driver": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "median_true_edge_lag_error_samples": 0.0,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.36000484108010167
+    },
+    "chain": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 2.0,
+        "false_connections_min_max": [
+          2,
+          2
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 1,
+        "any_false_connection_rate": 1.0,
+        "any_false_connection_wilson_95": [
+          0.20654931437723745,
+          1.0
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 0.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "median_true_edge_lag_error_samples": 1.0,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.31560306698338914
+    },
+    "nonlinear_one_edge": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 0.0,
+        "exact_assessed_graph_fraction": 0.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": 1.0,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "median_true_edge_lag_error_samples": 1.0,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.27837656753781925
+    },
+    "pca_common_driver": {
+      "n_realizations": 1,
+      "pipeline": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "reference": {
+        "mean_false_connections": 0.0,
+        "false_connections_min_max": [
+          0,
+          0
+        ],
+        "false_connections_std": null,
+        "invalid_realizations": 0,
+        "realizations_with_any_false_connection": 0,
+        "any_false_connection_rate": 0.0,
+        "any_false_connection_wilson_95": [
+          0.0,
+          0.7934506856227626
+        ],
+        "true_edge_detection_fraction": null,
+        "exact_assessed_graph_fraction": 1.0,
+        "empty_network_5pct_gate": "NOT_APPLICABLE"
+      },
+      "median_true_edge_lag_error_samples": null,
+      "ng_target_met_fraction": 0.0,
+      "mean_pc1_retained_variance": 0.39255790253244555
+    }
+  }
+}

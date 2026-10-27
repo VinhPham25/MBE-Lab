@@ -771,6 +771,11 @@ def compute_amplitude_conditional_dste_matrix(
     envelope_normalize = bool(p4_cfg.get("envelope_normalize", True))
 
     A_win = np.asarray(A_win, dtype=float)
+    if A_win.ndim != 2 or A_win.shape[1] <= u_max + d:
+        raise ValueError("Insufficient samples for the configured embedding and lag search.")
+    partial = np.any(np.isfinite(A_win), axis=1) & ~np.all(np.isfinite(A_win), axis=1)
+    if np.any(partial):
+        raise ValueError("Partially missing ROI signals require explicit upstream handling.")
     n_rois_in, T_win = A_win.shape
 
     if roi_names is None:
@@ -785,12 +790,14 @@ def compute_amplitude_conditional_dste_matrix(
     # ------------------------------------------------------------------
     # Step 2: Identify valid (non-NaN) ROIs
     # ------------------------------------------------------------------
-    valid_mask = np.array([not np.all(np.isnan(A_matrix[i])) for i in range(n_rois_in)])
+    valid_mask = np.array([np.all(np.isfinite(A_matrix[i])) for i in range(n_rois_in)])
     valid_indices = [i for i, v in enumerate(valid_mask) if v]
     n_valid = len(valid_indices)
 
-    EC_matrix = np.zeros((n_rois_in, n_rois_in), dtype=np.float64)
-    delay_matrix = np.zeros((n_rois_in, n_rois_in), dtype=int)
+    EC_matrix = np.full((n_rois_in, n_rois_in), np.nan, dtype=np.float64)
+    np.fill_diagonal(EC_matrix, 0.0)
+    delay_matrix = np.full((n_rois_in, n_rois_in), np.nan)
+    np.fill_diagonal(delay_matrix, 0.0)
     te_profiles: dict = {}
 
     if n_valid < 2:
@@ -860,6 +867,8 @@ def compute_amplitude_conditional_dste_matrix(
     # pipeline actually used genuine multivariate PCA conditioning (did NOT
     # majority-fall-back to bivariate across the lag sweep).
     z_composite_per_pair: dict = {}
+    conditioner_symbols_per_pair: dict = {}
+    pair_diagnostics: dict = {}
 
     for src_v in range(n_valid):
         for tgt_v in range(n_valid):
@@ -909,6 +918,15 @@ def compute_amplitude_conditional_dste_matrix(
             delay_matrix[src_orig, tgt_orig] = optimal_delay
             te_profiles[(src_v, tgt_v)] = te_profile
 
+            conditioner_symbols_per_pair[(src_v, tgt_v)] = pair_meta["conditioner_symbols"]
+            pair_diagnostics[(src_v, tgt_v)] = {
+                "valid": pair_meta["valid"], "invalid_reason": pair_meta["invalid_reason"],
+                "n_conditioners": pair_meta["n_conditioners"], "table_shape": pair_meta["table_shape"],
+                "conditioner_roi_names": [roi_names[valid_indices[v]] for v in cond_v_indices],
+                "pca_meta": pair_meta["pca_meta"],
+            }
+            if not pair_meta["valid"]:
+                delay_matrix[src_orig, tgt_orig] = np.nan
             all_sparsity.append(pair_meta["mean_sparsity_pct"])
             all_mean_count_occupied.append(pair_meta["mean_count_occupied"])
             if pair_meta["majority_fallback"]:
@@ -1000,6 +1018,12 @@ def compute_amplitude_conditional_dste_matrix(
         # — see that function's docstring for the full rationale.
         # ------------------------------------------------------------------
         "z_composite_per_pair": z_composite_per_pair,
+        "conditioner_symbols_per_pair": conditioner_symbols_per_pair,
+        "pair_diagnostics": pair_diagnostics,
+        "valid_roi_mask": valid_mask,
+        "valid_edge_mask": np.isfinite(EC_matrix) & ~np.eye(len(EC_matrix), dtype=bool),
+        "embedding_delay": tau_min,
+        "conditioner_quantizer": "per_pc_quantiles_v1",
         "conditioning_config_hash": compute_conditioning_config_hash(
             config, "phase_4", k0
         ),
@@ -1140,6 +1164,8 @@ def _save_subject_amplitude_dste_npz(
     save_dict["n_trials"] = np.array(len(trial_ids), dtype=int)
     save_dict["roi_names_used"] = np.array(valid_roi_names)
     save_dict["connection_labels"] = np.array(conn_labels)
+    params = dict(params, estimator_revision=utils_te.TE_ESTIMATOR_REVISION,
+                  analysis_config_hash=utils_te.compute_te_analysis_hash(config))
     save_dict["params_json"] = np.array(json.dumps(params))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1150,7 +1176,7 @@ def _save_subject_amplitude_dste_npz(
     )
 
 
-def _load_subject_amplitude_dste_npz(path: "Path") -> "dict | None":
+def _load_subject_amplitude_dste_npz(path: "Path", config=None) -> "dict | None":
     """
     Load per-subject Phase 4 .npz into {trial_id: {win_id: vec20}} dict.
 
@@ -1159,6 +1185,16 @@ def _load_subject_amplitude_dste_npz(path: "Path") -> "dict | None":
     if not path.exists():
         return None
     data = dict(np.load(path, allow_pickle=True))
+    utils_te = _get_utils_te()
+    try:
+        params = json.loads(str(data.get("params_json", "{}")))
+    except (ValueError, TypeError):
+        return None
+    if params.get("estimator_revision") != utils_te.TE_ESTIMATOR_REVISION:
+        return None
+    if config is not None and params.get("analysis_config_hash") != utils_te.compute_te_analysis_hash(config):
+        return None
+
     trial_ids_arr = data.get("trial_ids", np.array([]))
     trial_ids = list(trial_ids_arr)
     result: dict = {}
@@ -1240,8 +1276,10 @@ def process_subject_amplitude_dste(
             "process_subject_amplitude_dste [%s]: cache hit → %s",
             subject_id, out_path,
         )
-        cached = _load_subject_amplitude_dste_npz(out_path)
-        return cached if cached is not None else {}
+        cached = _load_subject_amplitude_dste_npz(out_path, config=config)
+        if cached is not None:
+            return cached
+        logger.info("Obsolete estimator/configuration cache; recomputing %s", out_path)
 
     t0_subj = time.perf_counter()
     conn_labels = utils_te.get_connection_labels()
