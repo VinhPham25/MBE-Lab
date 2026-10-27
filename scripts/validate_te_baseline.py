@@ -28,7 +28,7 @@ ROI_NAMES = ["X", "Y", "Z1", "Z2", "Z3"]
 LAG = 25
 CASES = ("independent_white", "independent_ar", "independent_slow_ar",
          "one_edge", "common_driver", "chain", "nonlinear_one_edge",
-         "pca_common_driver")
+         "pca_common_driver", "envelope_modulated_edge")
 
 
 def sha256(path):
@@ -137,6 +137,9 @@ def analytic_checks(core, multivariate):
 
 
 def make_fixture(case, seed, n_samples):
+    if case == "envelope_modulated_edge":
+        from envelope_fixture import make_envelope_fixture
+        return make_envelope_fixture(seed, n_samples, LAG)
     edges, self_coefficient = [], 0.8
     if case == "independent_white":
         self_coefficient = 0.0
@@ -148,7 +151,7 @@ def make_fixture(case, seed, n_samples):
         edges = [(0, 1, LAG, 0.8), (0, 2, LAG, 0.8)]
     elif case == "chain":
         edges = [(0, 1, LAG, 0.8), (1, 2, LAG, 0.8)]
-    elif case not in ("independent_ar", "nonlinear_one_edge", "pca_common_driver"):
+    elif case not in ("independent_ar", "nonlinear_one_edge", "pca_common_driver", "envelope_modulated_edge"):
         raise ValueError(case)
     if case in ("nonlinear_one_edge", "pca_common_driver"):
         burn = 1000
@@ -341,8 +344,8 @@ def write_report(path, report):
              "[Open the result figure](summary.png).", "",
              "## What is implemented", "",
              "- Seven symbolic reference cases across three seeds, plus three Gaussian analytic-reference checks.",
-             "- Eight five-ROI scenarios: three empty networks, one edge, fork, chain, quadratic edge, and PCA common-driver challenge.",
-             "- Independent conditional-regression reference at the known lag; production Phase 4/ETE runs unchanged.",
+             "- Original eight scenarios plus an exactly reconstructed envelope-domain edge control.",
+             "- Independent conditional-regression reference at the known lag; independently trained joint-envelope Phase 4/ETE.",
              "- Persisted inputs, input/source/config hashes, per-run matrices, repeated-run metrics, and boundary checks.", "",
              "## Exact-answer and input checks", "",
              f"- Analytic/reference checks: **{sum(c['pass'] for c in checks)}/{len(checks)} passed**."]
@@ -387,7 +390,8 @@ def write_report(path, report):
               "A 20-seed pilot can expose gross failures but cannot certify a 5% target even with zero failures. "
               "Sensitivity/lag acceptance targets and larger held-out calibration remain decisions for the advisor.", "",
               "The repaired pipeline uses separate PCA-score quantizers, explicit unsupported/missing estimates, "
-              "common target times across lags, and matched surrogate maximum searches with plus-one p-values. "
+              "independently selected source/conditioner lags, aligned joint conditioning, and a reduced-target "
+              "log-envelope AR/block-residual bootstrap with plus-one p-values. "
               "A successful runner exit means execution completed; inspect the scientific PASS/FAIL/INCONCLUSIVE results.", "",
               "Rerun: `.venv/bin/python scripts/validate_te_baseline.py`. "
               "Use `--n-seeds` and `--output-dir` for a larger independent run; existing inputs are verified before reuse.", ""]
@@ -399,7 +403,9 @@ def plot_summary(path, report):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     cases = list(report["summary"])
-    labels = ["White null", "AR null", "Slow AR null", "One edge", "Fork", "Chain", "Quadratic", "PCA challenge"]
+    label_map = dict(zip(CASES, ["White", "AR", "Slow AR", "One edge", "Fork", "Chain", "Quadratic", "PCA driver", "Envelope edge"]))
+    labels = [label_map[case] for case in cases]
+
     fig, axes = plt.subplots(1, 2, figsize=(14, 5), layout="constrained")
     colours = {"pipeline": "#1565a7", "reference": "#777777"}
     names = {"pipeline": "Current Phase 4/ETE", "reference": "Oracle-lag regression"}
@@ -432,7 +438,7 @@ def plot_summary(path, report):
         ax.grid(axis="y", alpha=0.2)
         ax.legend(fontsize=8)
     fig.suptitle(f"Layer A pilot: {report['n_seeds']} independent realizations per scenario", fontsize=14)
-    fig.supxlabel("Source: saved Layer A v2 runs; BH across 20 edges per run. PCA challenge scores only X↔Y.\n"
+    fig.supxlabel("Source: saved Layer A v3 runs; BH across 20 edges per run. PCA challenge scores only X↔Y.\n"
                   "Reference knows the lag and feature family; it uses signed signals. These are different inference procedures.", fontsize=9)
     fig.savefig(path, dpi=160)
     plt.close(fig)
@@ -453,9 +459,18 @@ def evaluate_fixture(task):
     x, truth, assessed, metadata = make_fixture(case, seed, n_samples)
     name = f"{case}_seed-{seed}_n-{n_samples}.npz"
     fixture_hash = persist_fixture(fixtures / name, x, truth, assessed, metadata)
-    reference_te, reference_p = regression_reference(x, case == "nonlinear_one_edge")
+    reference_input = x
+    if case == "envelope_modulated_edge":
+        from scipy.signal import hilbert
+        reference_input = np.abs(hilbert(x, axis=1))
+    reference_te, reference_p = regression_reference(reference_input, case == "nonlinear_one_edge")
+    training_seed = 100000 + seed
+    training, training_truth, training_assessed, training_metadata = make_fixture(case, training_seed, n_samples)
+    training_name = f"{case}_training-seed-{training_seed}_n-{n_samples}.npz"
+    training_hash = persist_fixture(fixtures / training_name, training, training_truth, training_assessed, training_metadata)
     matrices, meta = ete.compute_symbolic_ete_matrix(
-        p4.compute_amplitude_conditional_dste_matrix, x, config, ROI_NAMES, "phase_4")
+        p4.compute_amplitude_conditional_dste_matrix, x, config, ROI_NAMES, "phase_4",
+        history_training_data=training)
     raw_meta = meta["raw_metadata"]
     amp, taus = p4.extract_amplitude_matrix(x, config)
     embedded = [core.uniform_embed(a, signal["embedding_dimension"], min(taus)) for a in amp]
@@ -467,6 +482,12 @@ def evaluate_fixture(task):
                         reference_te=reference_te, reference_p=reference_p)
     record = {"case": case, "seed": seed, "fixture": name, "fixture_sha256": fixture_hash,
               "matrices": matrix_name,
+              "reference_input_domain": "amplitude_envelopes" if case == "envelope_modulated_edge" else "signed_signals",
+              "training_seed": training_seed, "training_fixture": training_name,
+              "training_fixture_sha256": training_hash,
+              "history_lags": raw_meta.get("history_lags"),
+              "selected_pca_evr": [v["pca_meta"]["cumulative_explained_variance"]
+                  for v in raw_meta.get("pair_diagnostics", {}).values() if v.get("pca_meta")],
               "pipeline": score(rejection_mask(matrices["p_value"]), truth, assessed, matrices["p_value"]),
               "reference": score(rejection_mask(reference_p), truth, assessed, reference_p),
               "true_edge_lag_errors_samples": np.abs(matrices["delay"][truth] - LAG).tolist(),
@@ -486,6 +507,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=ROOT / "data/simulated/te_baseline")
     parser.add_argument("--workers", type=int, default=1, help="Independent benchmark worker processes.")
     parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--pca-components", type=int, choices=[1, 2])
+    parser.add_argument("--symbols", type=int, choices=[3, 4])
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("Need at least one worker.")
@@ -498,6 +521,10 @@ def main():
     from utils import configure_pyswarms_logging
     configure_pyswarms_logging()
     config = yaml.safe_load((ROOT / "config.yaml").read_text())
+    if args.pca_components is not None:
+        config["stage_e_transfer_entropy"]["phase_4"]["conditional_pca"]["n_components"] = args.pca_components
+    if args.symbols is not None:
+        config["stage_e_transfer_entropy"]["phase_4"]["k0_max"] = args.symbols
     signal = config["stage_e_transfer_entropy"]["signal"]
     if signal["sfreq"] != 25.0 or not LAG <= signal["u_max"] < args.n_samples:
         raise ValueError("Inputs use 25 Hz; lag search must include true lag 25 and fit inside the input length.")
@@ -509,14 +536,16 @@ def main():
     fixtures.mkdir(parents=True, exist_ok=True)
     run = out / "runs" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     run.mkdir(parents=True)
-    report = {"protocol": "layer_a_v2", "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+    report = {"protocol": "layer_a_v3", "generated_at_utc": datetime.now(timezone.utc).isoformat(),
               "n_seeds": args.n_seeds, "seed_start": args.seed_start, "n_samples": args.n_samples,
               "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "config": config["stage_e_transfer_entropy"], "config_sha256": sha256(ROOT / "config.yaml"),
+              "effective_config_sha256": hashlib.sha256(json.dumps(config["stage_e_transfer_entropy"], sort_keys=True).encode()).hexdigest(),
+              "overrides": {"pca_components": args.pca_components, "symbols": args.symbols},
               "source_sha256": {str(p.relative_to(ROOT)): sha256(p) for p in
                   (Path(__file__).resolve(), ROOT / "scripts/validate_te_toy.py", TE / "utils_te.py",
                    TE / "phase_1/01_bivariate_dspte_core.py", TE / "phase_2/06_multivariate_dspte.py",
-                   TE / "phase_4/14_amplitude_dste.py", TE / "11_symbolic_ete_core.py", TE / "conditional_te.py")},
+                   TE / "phase_4/14_amplitude_dste.py", TE / "11_symbolic_ete_core.py", TE / "conditional_te.py", TE / "joint_history_te.py", ROOT / "scripts/envelope_fixture.py")},
               "numpy_version": np.__version__, "analytic_checks": analytic_checks(core, multivariate),
               "boundary_checks": boundary_checks(p4, config),
               "pca_compression_control": pca_compression_control(core, multivariate), "records": []}

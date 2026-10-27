@@ -24,6 +24,8 @@ from conditional_te import lag_profiles
 class ConditionalTEFixes(unittest.TestCase):
     def config(self):
         cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
+        cfg["stage_e_transfer_entropy"]["phase_4"]["history_alignment"] = {"enabled": False}
+        cfg["stage_e_transfer_entropy"]["phase_4"]["ete"]["surrogate_method"] = "circular_shift"
         cfg["stage_e_transfer_entropy"]["phase_4"]["ete"]["n_surrogates"] = 9
         return cfg
 

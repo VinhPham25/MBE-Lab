@@ -140,7 +140,7 @@ def generate_circular_shift_surrogate(
 def compute_pair_ete(
     S_x: np.ndarray, S_y: np.ndarray, S_z_list: "list[np.ndarray]",
     u_opt: int, k0: int, ete_params: dict, sparsity_threshold: float = 0.95,
-    seed: Optional[int] = None, u_max: Optional[int] = None,
+    seed: Optional[int] = None, u_max: Optional[int] = None, conditioner_alignment="source",
 ) -> dict:
     """Compare observed and source-shift surrogate maxima over identical lags.
 
@@ -164,7 +164,7 @@ def compute_pair_ete(
     if alternative not in ("greater", "two-sided"):
         raise ValueError("Unsupported p-value alternative.")
     lags = list(range(1, u_max + 1)) if u_max is not None else [u_opt]
-    profile = lag_profiles(S_x, S_y, S_z_list, k0, lags)[0]
+    profile = lag_profiles(S_x, S_y, S_z_list, k0, lags, conditioner_alignment)[0]
     # Prevent the searched lags from undoing the source shift. The additional
     # configured margin also separates the surrogate from near-zero shifts.
     margin = max(1, int(round(float(ete_params.get("min_shift_fraction", .05)) * len(S_x))))
@@ -183,12 +183,12 @@ def compute_pair_ete(
     raw_te = float(profile.max())
     optimal_delay = lags[int(np.argmax(profile))]
     crop = max(lags) - optimal_delay
-    _, lag_meta = at_lag(S_x[crop:], S_y[crop:], [z[crop:] for z in S_z_list], optimal_delay, k0)
+    _, lag_meta = at_lag(S_x[crop:], S_y[crop:], [z[crop:] for z in S_z_list], optimal_delay, k0, conditioner_alignment=conditioner_alignment)
     rng = np.random.default_rng(seed)
     shifts = rng.integers(min_shift, len(S_x) - min_shift + 1, size=n_surrogates)
     unique, inverse = np.unique(shifts, return_inverse=True)
     sources = S_x[(np.arange(len(S_x))[None, :] - unique[:, None]) % len(S_x)]
-    null_profiles = lag_profiles(sources, S_y, S_z_list, k0, lags)
+    null_profiles = lag_profiles(sources, S_y, S_z_list, k0, lags, conditioner_alignment)
     null_distribution = null_profiles.max(axis=1)[inverse]
     null_mean = float(null_distribution.mean())
     null_std = float(null_distribution.std(ddof=1)) if n_surrogates > 1 else 0.0
@@ -221,6 +221,7 @@ def compute_symbolic_ete_matrix(
     config: dict,
     roi_names: "Optional[list[str]]" = None,
     method_key: str = "phase_4",
+    history_training_data=None,
 ) -> tuple[dict, dict]:
     """Compute raw/ETE matrices for one window using an identical lag search.
 
@@ -237,7 +238,11 @@ def compute_symbolic_ete_matrix(
     seed_base = int(ete_params.get("random_seed_base", 42))
 
     t0 = time.perf_counter()
-    EC_matrix, delay_matrix, metadata = raw_compute_fn(window_data, config, roi_names)
+    if history_training_data is not None:
+        EC_matrix, delay_matrix, metadata = raw_compute_fn(
+            window_data, config, roi_names, history_training_data=history_training_data)
+    else:
+        EC_matrix, delay_matrix, metadata = raw_compute_fn(window_data, config, roi_names)
     elapsed_raw_s = time.perf_counter() - t0
 
     symbol_seqs = metadata.get("symbol_seqs", [])
@@ -343,12 +348,26 @@ def compute_symbolic_ete_matrix(
             # distribution (Section 10.8 reproducibility smoke test).
             seed = seed_base + src_v * 1009 + tgt_v * 101
 
-            result = compute_pair_ete(
-                S_x, S_y, S_z_list, u_opt=u_opt, k0=k0,
-                ete_params=ete_params, sparsity_threshold=sparsity_threshold,
-                seed=seed,
-                u_max=int(te_cfg.get("signal", {}).get("u_max", 50)),
-            )
+            if ete_params.get("surrogate_method", "circular_shift") == "conditional_target_bootstrap":
+                if not metadata.get("history_training_independent", False):
+                    pair_meta[(src_v, tgt_v)] = {"valid": False,
+                        "invalid_reason": "independent_history_training_required"}
+                    continue
+                from joint_history_te import target_bootstrap_pair
+                try:
+                    result = target_bootstrap_pair(metadata, src_v, tgt_v, ete_params,
+                        int(te_cfg.get("signal", {}).get("u_max", 50)), seed)
+                except ValueError as exc:
+                    pair_meta[(src_v, tgt_v)] = {"valid": False, "invalid_reason": str(exc)}
+                    continue
+            else:
+                result = compute_pair_ete(
+                    S_x, S_y, S_z_list, u_opt=u_opt, k0=k0,
+                    ete_params=ete_params, sparsity_threshold=sparsity_threshold,
+                    seed=seed,
+                    conditioner_alignment=metadata.get("conditioner_alignment", "source"),
+                    u_max=int(te_cfg.get("signal", {}).get("u_max", 50)),
+                )
 
             ETE_matrix[src_orig, tgt_orig] = result["ete"]
             null_mean_matrix[src_orig, tgt_orig] = result["null_mean"]

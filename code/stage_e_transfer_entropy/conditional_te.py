@@ -43,18 +43,22 @@ def _validated_symbols(source, target, conditioners, k0):
     conditioners = [np.asarray(z) for z in conditioners]
     if source.ndim == 1:
         source = source[None, :]
-    if source.ndim != 2 or target.ndim != 1 or source.shape[1] != len(target):
+    if target.ndim == 1:
+        target = target[None, :]
+    if (source.ndim != 2 or target.ndim != 2 or source.shape[1] != target.shape[1]
+            or (source.shape[0] != target.shape[0] and min(source.shape[0], target.shape[0]) != 1)):
         raise ValueError("Source and target symbols must have matching time axes.")
     for x in [source, target, *conditioners]:
         if (not np.isfinite(x).all() or np.any(x != np.floor(x))
                 or np.any(x < 0) or np.any(x >= k0)):
             raise ValueError("Symbols must be finite integers in [0, k0).")
-    if any(z.shape != target.shape for z in conditioners):
+    if any(z.shape != (target.shape[1],) for z in conditioners):
         raise ValueError("All conditioners must match the target time axis.")
     return source.astype(int), target.astype(int), [z.astype(int) for z in conditioners]
 
 
-def lag_profiles(source, target, conditioners, k0, lags):
+def lag_profiles(source, target, conditioners, k0, lags, conditioner_alignment="source",
+                 target_start=None):
     """Return TE for one or many source realizations over identical lag tests.
 
     Batching the source realizations makes a full surrogate maximum search
@@ -66,10 +70,17 @@ def lag_profiles(source, target, conditioners, k0, lags):
     lags = np.asarray(list(lags), dtype=int)
     if not len(lags) or np.any(lags < 1):
         raise ValueError("At least one positive lag is required.")
-    n_batch, length = source.shape
+    if conditioner_alignment not in ("source", "target"):
+        raise ValueError("Conditioners must be source- or target-aligned.")
+    n_batch = max(source.shape[0], target.shape[0])
+    length = source.shape[1]
+    source = np.broadcast_to(source, (n_batch, length))
+    target = np.broadcast_to(target, (n_batch, length))
     # Compare lag candidates on the same target times and sample count. Otherwise
     # larger lags get a larger plug-in estimation bias merely from losing data.
-    t_start = int(lags.max())
+    t_start = int(lags.max()) if target_start is None else int(target_start)
+    if t_start < lags.max():
+        raise ValueError("Target start cannot precede a requested history lag.")
     n_z_states = k0 ** len(conditioners)
     n_cells = k0 ** 3 * n_z_states
     output = np.full((n_batch, len(lags)), np.nan)
@@ -80,11 +91,13 @@ def lag_profiles(source, target, conditioners, k0, lags):
             continue
         z_index = np.zeros(n, dtype=int)
         for z in conditioners:
-            z_index = z_index * k0 + z[t_start - lag:length - lag]
-        base = (target[t_start:] * k0 + target[t_start - 1:-1]) * k0 * n_z_states + z_index
+            z_values = z[t_start:] if conditioner_alignment == "target" else z[t_start-lag:length-lag]
+            z_index = z_index * k0 + z_values
         for start in range(0, n_batch, 64):
             stop = min(start + 64, n_batch)
-            indices = base[None, :] + source[start:stop, t_start - lag:length - lag] * n_z_states
+            base = ((target[start:stop, t_start:] * k0 + target[start:stop, t_start-1:-1])
+                    * k0 * n_z_states + z_index)
+            indices = base + source[start:stop, t_start - lag:length - lag] * n_z_states
             indices = indices + np.arange(stop - start)[:, None] * n_cells
             counts = np.bincount(indices.ravel(), minlength=(stop - start) * n_cells)
             counts = counts.reshape(stop - start, k0, k0, k0, n_z_states)
@@ -99,13 +112,15 @@ def lag_profiles(source, target, conditioners, k0, lags):
     return output
 
 
-def at_lag(source, target, conditioners, u, k0, sparsity_threshold=0.95):
+def at_lag(source, target, conditioners, u, k0, sparsity_threshold=0.95,
+           conditioner_alignment="source"):
     """Single-lag API with explicit support diagnostics; no bivariate fallback."""
     source, target, conditioners = _validated_symbols(source, target, conditioners, k0)
     if not isinstance(u, (int, np.integer)) or u < 1:
         raise ValueError("A positive integer lag is required.")
-    if source.shape[0] != 1:
+    if source.shape[0] != 1 or target.shape[0] != 1:
         raise ValueError("The single-lag API expects one source realization.")
+    target = target[0]
     n = max(0, len(target) - u)
     shape = (k0,) * (3 + len(conditioners))
     n_cells = k0 ** len(shape)
@@ -118,10 +133,10 @@ def at_lag(source, target, conditioners, u, k0, sparsity_threshold=0.95):
     if not supported:
         return float("nan"), meta
     samples = (target[u:], target[u - 1:-1], source[0, :n],
-               *(z[:n] for z in conditioners))
+               *(z[u:] if conditioner_alignment == "target" else z[:n] for z in conditioners))
     indices = np.ravel_multi_index(samples, shape)
     counts = np.bincount(indices, minlength=n_cells)
     occupied = counts[counts > 0]
     meta["sparsity_pct"] = float(np.mean(counts == 0))
     meta["mean_count_occupied"] = float(occupied.mean())
-    return float(lag_profiles(source, target, conditioners, k0, [u])[0, 0]), meta
+    return float(lag_profiles(source, target, conditioners, k0, [u], conditioner_alignment)[0, 0]), meta

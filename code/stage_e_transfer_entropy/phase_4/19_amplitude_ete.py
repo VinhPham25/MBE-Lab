@@ -334,6 +334,9 @@ def process_subject_amplitude_ete(
             continue
 
         per_trial[trial_id] = {}
+        from joint_history_te import independent_trial_window
+        history_training, history_trial_id = independent_trial_window(
+            Data_Reg, segments, trial_idx, window_size+1)
         win_num = 1
 
         for w in range(window_size, Y_trial.shape[1], stride):
@@ -354,6 +357,7 @@ def process_subject_amplitude_ete(
                 config=config,
                 roi_names=valid_roi_names,
                 method_key="phase_4",
+                history_training_data=history_training,
             )
             elapsed_win = time.perf_counter() - t_win
             n_windows_processed_total += 1
@@ -393,10 +397,17 @@ def process_subject_amplitude_ete(
             per_trial[trial_id][win_id]["valid_edge_mask"] = np.isfinite(per_trial[trial_id][win_id]["p_value"])
             per_trial[trial_id][win_id]["conditioning_metadata"] = {
                 "roi_names": list(valid_roi_names),
+                "history_training_trial_id": history_trial_id,
+                "history_training_sha256": meta["raw_metadata"].get("history_training_sha256"),
+                "evaluation_sha256": meta["raw_metadata"].get("evaluation_sha256"),
                 "pairs": {f"{src},{tgt}": {
                     "conditioner_roi_names": info["conditioner_roi_names"],
                     "table_shape": info["table_shape"],
                     "n_conditioners": info["n_conditioners"],
+                    "conditioner_lags": info.get("conditioner_lags", {}),
+                    "target_lags": info.get("target_lags", [1]),
+                    "source_lag": info.get("source_lag"),
+                    "null_model": meta["pair_meta"].get((src, tgt), {}).get("model"),
                     "invalid_reason": info["invalid_reason"] or meta["pair_meta"].get((src, tgt), {}).get("invalid_reason"),
                 } for (src, tgt), info in meta["raw_metadata"].get("pair_diagnostics", {}).items()},
             }

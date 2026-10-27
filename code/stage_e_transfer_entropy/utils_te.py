@@ -66,7 +66,7 @@ configure_pyswarms_logging()
 
 logger = logging.getLogger(__name__)
 
-TE_ESTIMATOR_REVISION = "conditional_te_v2"
+TE_ESTIMATOR_REVISION = "conditional_te_v3"
 
 
 def compute_te_analysis_hash(config: dict) -> str:
@@ -706,6 +706,7 @@ def compute_conditioning_config_hash(
         "method_key": method_key,
         "embedding_dimension": int(sig_cfg.get("embedding_dimension", 2)),
         "k0": int(k0),
+        "history_alignment": method_cfg.get("history_alignment", {}),
         "conditional_pca_enabled": bool(pca_cfg.get("enabled", True)),
         "conditional_pca_n_components": int(pca_cfg.get("n_components", 1)),
         "narrowband_filter_enabled": bool(filt_cfg.get("enabled", True)),

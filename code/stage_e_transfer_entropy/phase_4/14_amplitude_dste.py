@@ -676,6 +676,7 @@ def compute_amplitude_conditional_dste_matrix(
     A_win: np.ndarray,
     config: "dict | None" = None,
     roi_names: "list[str] | None" = None,
+    *, history_training_data=None,
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     """
     Compute the multivariate conditional amplitude dSTE matrix for one window.
@@ -780,6 +781,14 @@ def compute_amplitude_conditional_dste_matrix(
 
     if roi_names is None:
         roi_names = [str(i) for i in range(n_rois_in)]
+
+    if p4_cfg.get("history_alignment", {}).get("enabled", True):
+        from types import SimpleNamespace
+        from joint_history_te import compute_aligned_matrix
+        context = SimpleNamespace(extract_amplitude_matrix=extract_amplitude_matrix,
+            symbolise_multivariate_amplitude=symbolise_multivariate_amplitude,
+            _get_core=_get_core, _get_utils_te=_get_utils_te)
+        return compute_aligned_matrix(A_win, config, roi_names, history_training_data, context)
 
     # ------------------------------------------------------------------
     # Step 1: Hilbert amplitude + z-score + τ per ROI
@@ -1319,6 +1328,9 @@ def process_subject_amplitude_dste(
         result[trial_id] = {}
         delays_result[trial_id] = {}
         profiles_result[trial_id] = {}
+        from joint_history_te import independent_trial_window
+        history_training, history_trial_id = independent_trial_window(
+            Data_Reg, segments, trial_idx, window_size+1)
         win_num = 1
 
         for w in range(window_size, Y_trial.shape[1], stride):
@@ -1334,6 +1346,7 @@ def process_subject_amplitude_dste(
                 A_win=Y_win,   # raw broadband HbO — no pre-processing by caller
                 config=config,
                 roi_names=valid_roi_names,
+                history_training_data=history_training,
             )
             elapsed_win = time.perf_counter() - t_win
 

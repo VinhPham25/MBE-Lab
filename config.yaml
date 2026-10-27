@@ -646,7 +646,7 @@ stage_e_transfer_entropy:
     # rather than by convergence — this is intentional and identical to Phase 2's
     # design.  Bivariate 3D table at k₀=4: 64 cells → ~21 samp/cell ✓.
     # Set k0_max to 20 for Phase 4 branch only, set k0_max to 4 for Phase 2/3 branch
-    k0_max: 4                   # conditional 4D table constraint: k₀=4 → 256 cells → ~5.3 samp/cell ✓
+    k0_max: 3  # three symbols allow two retained conditioning PCs at current window size
 
     ndis_threshold: 0.05        # Wang (2020) Eq. 11 convergence criterion (5%)
 
@@ -661,9 +661,14 @@ stage_e_transfer_entropy:
     # Compresses n_z=3 conditioning ROIs to 1 PC before symbolisation.
     # Result: 4D contingency table (k₀^4 cells) instead of 6D (k₀^6 cells).
     # At k₀=4: 256 cells → ~5.2 samples/cell (adequate threshold ≥5).
+    # Lag choices, NG codebook, and PCA bins are fit on an independent trial/window.
+    # All retained conditioner features are aligned to target time before PCA.
+    history_alignment:
+      enabled: true
+
     conditional_pca:
       enabled: true
-      n_components: 1  # separate PC axes; two PCs at k0=4 require >3372 embedded samples
+      n_components: 2  # separate PC axes, aligned and fitted on independent training data
       min_explained_var_warning_pct: 60  # warn if PC1 < 60% amplitude embedding variance
 
     # Legacy sparsity argument retained for configuration compatibility.
@@ -691,17 +696,18 @@ stage_e_transfer_entropy:
     # values pending review — see the "Deferred Work Runbook" at the end of
     # TRANSFER_ENTROPY_PROGRESS.md Section 10.
     #
-    # ETE subtracts the mean/median of surrogate maximum TE values.
-    # Every surrogate repeats the full lag search on the same target times.
-    # Source shifts exclude the searched lag range plus a near-zero margin.
+    # Source lag, conditioner lags, NG codebook, and PCA bins are selected on a
+    # separate training window. Evaluation does not maximize again over lags.
+    # The reduced-target log-envelope AR/block-residual null keeps source and
+    # conditioner paths fixed. It is a fitted-model approximation requiring
+    # held-out calibration, not an exact conditional randomization test.
     ete:
-      n_surrogates: 500              # circular-shift surrogates per pair per window
-      surrogate_method: "circular_shift"
-      min_shift_fraction: 0.05       # min |shift| as a fraction of T' (avoids near-zero shifts that leave S_x nearly unchanged)
-      # Observed and surrogate statistics both maximize over the configured lag range.
+      n_surrogates: 500  # conditional target bootstrap realizations per directed pair
+      surrogate_method: "conditional_target_bootstrap"
+      # Observed and surrogate statistics test the independently selected lag.
       floor_estimator: "mean"        # null floor = mean(null_distribution); alternative: "median"
       clip_negative: false           # ETE stays signed (negative ETE is informative: raw TE was AT or BELOW the chance floor)
-      p_value_alternative: "greater" # one-sided: fraction of null >= raw_te
+      p_value_alternative: "greater"  # plus-one upper-tail conditional TE test
       random_seed_base: 42           # per (subject, trial, window, pair) seed = base + deterministic offset (see 11_symbolic_ete_core.py)
 
   # --------------------------------------------------------------------------
