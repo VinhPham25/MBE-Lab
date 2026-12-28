@@ -39,7 +39,7 @@ def _ar_order(x, start, maximum=8):
     return best[1]
 
 
-def select_history_lags(amplitudes, u_max, span):
+def select_history_lags(amplitudes, u_max, span, *, maximum_ar_order=8):
     """Select one lag per other ROI using partial correlation on training only.
 
     Own-past AR orders are selected by BIC. Every conditioning region is retained;
@@ -53,7 +53,7 @@ def select_history_lags(amplitudes, u_max, span):
     orders = []
     strengths = np.zeros_like(lags, dtype=float)
     for target in range(n_rois):
-        order = _ar_order(amplitudes[target], int(t[0]))
+        order = _ar_order(amplitudes[target], int(t[0]), maximum=maximum_ar_order)
         orders.append(order)
         own = np.column_stack([np.ones(len(t)), *(amplitudes[target, t-j] for j in range(1, order+1))])
         q, _ = np.linalg.qr(own, mode='reduced')
@@ -142,7 +142,9 @@ def compute_aligned_matrix(data, config, roi_names, training_data, amplitude_mod
     length = len(embedded[0])
     test_t = np.arange(u_max, length)
     train_t = np.arange(u_max, len(embedded_train[0]))
-    lags, orders, strengths = select_history_lags(train_amp, u_max, span)
+    lags, orders, strengths = select_history_lags(
+        train_amp, u_max, span,
+        maximum_ar_order=int(signal.get('history_ar_max_order', 8)))
     quantize = amplitude_module._get_utils_te().quantise_to_symbols
     symbols = [quantize(row, sym['codebook']) for row in embedded]
     n_components = int(p4.get('conditional_pca', {}).get('n_components', 1))
