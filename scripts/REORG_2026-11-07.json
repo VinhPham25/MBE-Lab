@@ -1,0 +1,84 @@
+{
+ "date": "2026-11-07",
+ "note": "Files moved out of the flat scripts/ dir. Only import lines, ROOT/SCRIPTS path bootstraps, usage strings and (validate_cp_toy.py) the SOURCES path list changed; no logic changed. Frozen research chain (Oct 26-29) was NOT moved: archived PROTOCOL.json files pin it at scripts/<name>.py by sha256. te_cp_validation PROTOCOL.json source_sha256 (basename keys) refers to the old_sha256 values.",
+ "moves": [
+  {
+   "old_path": "scripts/cp_decomposition.py",
+   "new_path": "scripts/cp_conditioner/cp_decomposition.py",
+   "old_sha256": "d1edcef563a97bbb6a4db158ea2dd09cc12a90dfa9212366ccae67d48fde7daf",
+   "new_sha256": "d1edcef563a97bbb6a4db158ea2dd09cc12a90dfa9212366ccae67d48fde7daf"
+  },
+  {
+   "old_path": "scripts/cp_continuous_te.py",
+   "new_path": "scripts/cp_conditioner/cp_continuous_te.py",
+   "old_sha256": "d86bc263d4a8bfcbc2bb4623055e3453a9183b9e50d6b173cfd41552f0907016",
+   "new_sha256": "88740e464e69c011136595212ebda362e849221ea4737fd7ddb48c2a311ce84a"
+  },
+  {
+   "old_path": "scripts/ksg_arms.py",
+   "new_path": "scripts/cp_conditioner/ksg_arms.py",
+   "old_sha256": "92c95634a4b3d0493d33a939b34c32146ef4d63e14d1a7772ba09db1a2ff8482",
+   "new_sha256": "9b6d8c71d15421abfca6a031e6636e34af728199cf0eef4f15645fb6b3611d65"
+  },
+  {
+   "old_path": "scripts/validate_cp_toy.py",
+   "new_path": "scripts/cp_conditioner/validate_cp_toy.py",
+   "old_sha256": "4334659059ec7fa1224fb50d253313eed9a58b4e6d41cb9d79be7a1347f8f5e8",
+   "new_sha256": "d7724360818ce9125d2ed7e7ad2b89fd108ee18f86fc997b06abe4ee3e11a98d"
+  },
+  {
+   "old_path": "scripts/cp_gaussian_bias.py",
+   "new_path": "scripts/cp_conditioner/cp_gaussian_bias.py",
+   "old_sha256": "7d318de77e89880b4f780b20c258f25f865a0d9190f58556b0330f9bad267067",
+   "new_sha256": "c5ef8af3bac5419cc36618e04dbd804414db63d9763df6f78b0582c6e7adbbbb"
+  },
+  {
+   "old_path": "scripts/test_te_cp.py",
+   "new_path": "scripts/cp_conditioner/test_te_cp.py",
+   "old_sha256": "b9185706c0d4f85088a4cf82baf968efab30269c283ade06222b79687a6c023f",
+   "new_sha256": "fb2fb3b3b90c6177352446dfd18cb0f031890c73f9325d18653bc8a4f276f71c"
+  },
+  {
+   "old_path": "scripts/run_real_data_te.py",
+   "new_path": "scripts/real_data_te/run_real_data_te.py",
+   "old_sha256": "c5c56c65e5ec785b035a19e8940d1d2f5ce6fec5f9986e5d1b121689828c3eca",
+   "new_sha256": "3bba6311a6fdc514b15c7e088d1859b257f612459fa90a9479244dff6c779543"
+  },
+  {
+   "old_path": "scripts/real_data_te_group_stats.py",
+   "new_path": "scripts/real_data_te/real_data_te_group_stats.py",
+   "old_sha256": "e59994a7d4d2330043d969ab44733a871dc371ec3a326151f30fd743faa29104",
+   "new_sha256": "3c22113192b3263d4018447cdbeb26d2e476fe867e985a820907eaba9ea86d80"
+  },
+  {
+   "old_path": "scripts/analyze_cp_real_data.py",
+   "new_path": "scripts/real_data_te/analyze_cp_real_data.py",
+   "old_sha256": "5968fa512a735f157194c536087b242379233cb3084216fd263ff63bd77ec379",
+   "new_sha256": "19c030f607bc86fdedd7b1d80d07977fa5da00af4df2c22492cd169bccc1eba6"
+  },
+  {
+   "old_path": "scripts/plot_te_toy_f1.py",
+   "new_path": "scripts/te_plots/plot_te_toy_f1.py",
+   "old_sha256": "21662433988175c7a3ed7a61a0bf378e7ab038c7f6c20c75e565aacbe2123fc9",
+   "new_sha256": "8a2b69b883f63533208b7130298e2926e488fa2f461dbe53f5476fdc506dc897"
+  },
+  {
+   "old_path": "scripts/plot_te_pipeline_comparison.py",
+   "new_path": "scripts/te_plots/plot_te_pipeline_comparison.py",
+   "old_sha256": "2190ed7545fe7d77ab49798f589eb997e691754ec22f6391cd41db4216e0d08d",
+   "new_sha256": "b76e28fe72b07cb4da408711cf6065cb2bc378c57be73704daa7ce5696218e3b"
+  },
+  {
+   "old_path": "scripts/plot_te_pipeline_evolution.py",
+   "new_path": "scripts/te_plots/plot_te_pipeline_evolution.py",
+   "old_sha256": "4fc0c9b6038a901856a2ab170ab8de9c87f7b8db89082a030932e3504d6a615b",
+   "new_sha256": "0964b16694227ed8a8fb684676832906654bc68efbaa06e5a2badd614b52a097"
+  },
+  {
+   "old_path": "scripts/plot_te_worked_examples.py",
+   "new_path": "scripts/te_plots/plot_te_worked_examples.py",
+   "old_sha256": "2768a90eea9b3d292245224d5dcc0a3cd70b693d09581f24b0df36900df96c3a",
+   "new_sha256": "63fd136264cce51680458a1243d3dad443b19ca7b6e9bbf214d39b394d2cdb7d"
+  }
+ ]
+}
