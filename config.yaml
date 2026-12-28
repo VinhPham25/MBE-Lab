@@ -175,6 +175,11 @@ stage_b:
     orthogonalize_drift_nuisance_against_hrf: False  # true=preserve HRsF variance by orthogonalizing drift/nuisance; false=legacy behavior
     glm_solve_method: 1             # 1 = OLS
     event_ids: [1]                  # annotation/event IDs used as stimulus onsets
+    # Bad (info['bads']) short channels are never nuisance regressors. With method 2 the mean
+    # over ALL short channels let noisy bad ones leak broadband noise into every long channel
+    # (R3, R11; notebook entry 06). Outputs under outputs/stage_b_processed/ predate this fix;
+    # the fixed sensitivity re-run (B6 -> D -> E) lives in outputs/short_channel_fix/.
+    exclude_bad_short_channels: true
     
   # Data Saving
   outputs:

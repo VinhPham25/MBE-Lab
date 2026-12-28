@@ -80,6 +80,7 @@ class GlmParams:
         orthogonalize_drift_nuisance_against_hrf: bool,
         glm_solve_method: int,
         event_ids: list[int],
+        exclude_bad_short_channels: bool = True,
     ) -> None:
         """
         Build a GLM parameter bundle.
@@ -104,6 +105,10 @@ class GlmParams:
             GLM solver code (currently OLS = 1).
         event_ids : list[int]
             Event IDs used as stimulus conditions.
+        exclude_bad_short_channels : bool
+            If True, short channels listed in `info['bads']` are never used as
+            nuisance regressors. With method 2 (mean-short) a single noisy bad
+            short channel otherwise leaks broadband noise into every long channel.
 
         Returns
         -------
@@ -118,6 +123,7 @@ class GlmParams:
         self.orthogonalize_drift_nuisance_against_hrf = orthogonalize_drift_nuisance_against_hrf
         self.glm_solve_method = glm_solve_method
         self.event_ids = event_ids
+        self.exclude_bad_short_channels = exclude_bad_short_channels
 
     @property
     def n_basis(self) -> int:
@@ -308,6 +314,7 @@ def get_glm_params(
     )
     glm_method = _safe_int(scr_cfg.get("glm_solve_method", _DOC_DEFAULTS["glm_solve_method"]), _DOC_DEFAULTS["glm_solve_method"])
     event_ids = _resolve_event_ids_from_config(cfg)
+    exclude_bad_short = _safe_bool(scr_cfg.get("exclude_bad_short_channels", True), True)
 
     params = GlmParams(
         trange=trange,
@@ -319,6 +326,7 @@ def get_glm_params(
         orthogonalize_drift_nuisance_against_hrf=orth_drift_nuis,
         glm_solve_method=glm_method,
         event_ids=event_ids,
+        exclude_bad_short_channels=exclude_bad_short,
     )
 
     if params.n_basis <= 0:
@@ -689,9 +697,11 @@ def apply_glm_regression(
         short_threshold_mm=glm_params.short_sep_threshold_mm,
     )
 
+    bads = set(raw_haemo.info["bads"]) if getattr(glm_params, "exclude_bad_short_channels", True) else set()
+    short_bad_excluded = [ch_names[i] for i in short_idx if ch_names[i] in bads]
     short_by_type = {
-        "hbo": [i for i in short_idx if ch_types[i] == "hbo"],
-        "hbr": [i for i in short_idx if ch_types[i] == "hbr"],
+        "hbo": [i for i in short_idx if ch_types[i] == "hbo" and ch_names[i] not in bads],
+        "hbr": [i for i in short_idx if ch_types[i] == "hbr" and ch_names[i] not in bads],
     }
 
     t_hrf, tbasis = build_gaussian_basis(
@@ -903,6 +913,8 @@ def apply_glm_regression(
         "n_trials": [int(x) for x in used_n_trials],
         "n_long_channels": int(len(long_idx_sorted)),
         "n_short_channels": int(len(short_idx)),
+        "exclude_bad_short_channels": bool(getattr(glm_params, "exclude_bad_short_channels", True)),
+        "short_channels_excluded_as_bad": short_bad_excluded,
         "long_channel_names": [ch_names[i] for i in long_idx_sorted],
     }
 
