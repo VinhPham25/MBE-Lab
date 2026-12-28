@@ -469,6 +469,36 @@ stage_e_transfer_entropy:
     u_max: 300                             # maximum lag for multi-delay search (50 samples = 2 s at 25 Hz)
 
   # --------------------------------------------------------------------------
+  # CP conditioner arm (research only; NG-free KSG with CP-compressed conditioners).
+  # Replaces ONLY the PCA step on the conditioner histories. Tensor axes per pair:
+  #   rows (time) x conditioner ROI x embedding coordinate x lag.
+  # Factors are fit on the independent TRAINING window only and frozen; evaluation windows
+  # and surrogate draws only receive least-squares scores. Settings are frozen before any
+  # fresh evaluation (not tuned on toy F1). See docs/notebook/05_cp_decomposition.md.
+  # --------------------------------------------------------------------------
+  cp_conditioner:
+    ranks: [2, 3]               # R: matched to the pca2/pca3 controls (7-D / 8-D joint space)
+    n_lags: 3                   # lags per ROI around its selected lag: center + {-s, 0, +s}
+    lag_step: "d_tau"           # s = embedding_dimension * tau (contiguous, non-overlapping tiling;
+                                #   +/-tau would duplicate embedding coordinates). Or an int (samples).
+    lag_step_max: 50            # cap on s (samples; 2 s at 25 Hz). Slow subjects (tau ~ 80) would otherwise
+                                #   need 3 lags x 160 samples > u_max=300 -> unavailable. Does not bind on toy data.
+                                #   The grid always CONTAINS the selected lag and slides (in whole steps)
+                                #   instead of recentring when it would leave [1, u_max].
+    n_restarts: 5               # restart 0 = SVD init, others seeded random; best converged fit kept
+    max_iter: 500               # ALS sweeps per restart
+    tol: 1.0e-6                 # stop when |change in relative fit| < tol
+    als_ridge: 1.0e-2           # relative ridge on ALS normal equations. 1e-8..1e-4 gave two-factor
+                                #   degeneracy (diverging, cancelling components) on noise-like
+                                #   conditioners; 1e-2 is non-degenerate with ~equal fit. Chosen on
+                                #   solver stability of fixture tensors, NOT on F1 or real data.
+    projection_ridge: 1.0e-8    # relative ridge on the least-squares score projection
+    seed: 20261107              # ALS init seed (deterministic)
+    degeneracy_congruence: 0.8  # reject fits whose component pairs have congruence product < -0.8
+    max_projection_condition: 1.0e+8  # reject ill-conditioned Khatri-Rao projection (NaN + reason)
+    min_fit: 1.0e-6             # reject fits that explain essentially nothing
+
+  # --------------------------------------------------------------------------
   # Narrowband pre-filter (Option A: full-trial filter → Hilbert → window)
   # Applied to the entire trial signal BEFORE phase extraction and windowing.
   # Converts the broadband HbO signal into a quasi-monocomponent oscillation
