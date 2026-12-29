@@ -25,7 +25,7 @@ def run(output_dir, workers=4):
         *root.joinpath("scripts").rglob("*.py"),
         *root.joinpath("code").rglob("*.py"),
         root / "config.yaml",
-        root / "pace_sim_scaling_job.sh",
+        root / "pace/pace_sim_scaling_job.sh",
     })
     hashes = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in source_paths}

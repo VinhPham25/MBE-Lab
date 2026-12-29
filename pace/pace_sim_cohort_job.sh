@@ -5,10 +5,10 @@
 #   task / 20 = effect index (0, 0.5, 1.0)     task % 20 = chunk
 # Chunks land in outputs/stage_e_transfer_entropy/simulated/network_v2/cohort/chunks/.
 #
-# Submit all:        sbatch pace_sim_cohort_job.sh
-# Re-run failures:   sbatch --array=<ids> pace_sim_cohort_job.sh        (finished chunks are skipped)
+# Submit all:        sbatch pace/pace_sim_cohort_job.sh
+# Re-run failures:   sbatch --array=<ids> pace/pace_sim_cohort_job.sh        (finished chunks are skipped)
 # Monitor:           squeue -u vpham62
-# Smoke test first:  sbatch --array=0 -t 1:00:00 pace_sim_cohort_job.sh   (one full chunk, ~30-60 min)
+# Smoke test first:  sbatch --array=0 -t 1:00:00 pace/pace_sim_cohort_job.sh   (one full chunk, ~30-60 min)
 #
 # After all 60 finish, merge + classify + figures (minutes, runs anywhere that has the chunks):
 #   cd scripts && python3 simulation/run_sim_benchmark.py cohort --effects 0 0.5 1.0

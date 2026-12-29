@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Resume the frozen task-progress study after transferring its checkpoints.
 # Submit from the isolated transfer directory, with logs/ already created:
-#   sbatch pace_task_progress_job.sh
+#   sbatch pace/pace_task_progress_job.sh
 # Override allocation at submission if needed: sbatch -c 8 --mem=16G ...
 #SBATCH --job-name=task_progress_resume
 #SBATCH --account=gts-mnezafati3

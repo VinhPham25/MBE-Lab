@@ -35,9 +35,9 @@ protocol = json.loads((study / 'protocol.json').read_text())
 if not (study / 'simulated/input_manifest.json').exists():
     raise SystemExit('Simulation input preparation is incomplete')
 paths = {Path(p) for p in protocol['source_sha256']}
-paths.update({Path('pace_task_progress_job.sh'), Path('PACE_TASK_PROGRESS.md'),
+paths.update({Path('pace/pace_task_progress_job.sh'), Path('PACE_TASK_PROGRESS.md'),
               Path('requirements.txt'), Path('scripts/task_progress/pace_transfer.sh')})
-for folder in ('code', 'scripts'):
+for folder in ('code', 'scripts', 'mbe'):
     paths.update(p for p in Path(folder).rglob('*.py') if '__pycache__' not in p.parts)
 paths.update(p for p in study.rglob('*') if p.is_file() and not p.name.endswith('.tmp'))
 # Useful for the simulation invariant tests; it is not used to regenerate input.
@@ -56,4 +56,4 @@ if [[ "${PACE_MANIFEST_ONLY:-0}" == 1 ]]; then
 fi
 "${pace_ssh[@]}" "$pace_remote" "mkdir -p '$pace_project/logs'"
 rsync -a --relative --partial --progress -e "$pace_rsync_ssh" --files-from="$pace_manifest" ./ "$pace_remote:$pace_project/"
-printf '\nTransfer complete. Submit on PACE with:\n  cd %s\n  sbatch pace_task_progress_job.sh\n' "$pace_project"
+printf '\nTransfer complete. Submit on PACE with:\n  cd %s\n  sbatch pace/pace_task_progress_job.sh\n' "$pace_project"

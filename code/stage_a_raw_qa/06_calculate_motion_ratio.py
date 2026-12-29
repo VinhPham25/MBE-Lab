@@ -3,7 +3,7 @@ Stage A - Step A3: Calculate Motion Ratio on Optical Density Data
 Purpose: Calculate Motion Ratio on optical density (NOT raw intensity)
 
 CRITICAL: Motion ratio MUST be calculated on OD, not raw intensity.
-Reference: MR_logic.md, PROJECT.md Section 4.4, Paper Figure 4b,d,f,h
+Reference: updated_MR_logic.md, PROJECT.md Section 4.4, Paper Figure 4b,d,f,h
 
 Motion Detection Parameters (from MATLAB hmrR_MotionArtifactByChannel):
 - tMotion: 0.5 (time window for motion detection)

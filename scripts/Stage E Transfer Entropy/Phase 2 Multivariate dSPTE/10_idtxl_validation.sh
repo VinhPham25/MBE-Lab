@@ -5,7 +5,7 @@
 #
 # This script has many performance-tuning flags (see the Python file's
 # --help); a few common recipes below. For HPC/PACE cluster batch submission,
-# see pace_idtxl_job.sh (repo root) instead.
+# see pace/pace_idtxl_job.sh instead.
 #
 # Usage:
 #   ./10_idtxl_validation.sh --smoke-test

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SLURM job script — IDTxl Parallel Validation (Section 7.4)
-# Submit with: sbatch pace_idtxl_job.sh
+# Submit with: sbatch pace/pace_idtxl_job.sh
 # Monitor with: squeue -u vpham62
 
 #SBATCH -J idtxl_validation          # Job name
@@ -35,14 +35,14 @@ export NUMEXPR_NUM_THREADS=1
 # Choose ONE of the three lines below by commenting/uncommenting:
 
 # Fast mode — first window only (~5–10 min):
-python3 code/stage_e_transfer_entropy/10_idtxl_validation.py \
+python3 code/stage_e_transfer_entropy/phase_2/10_idtxl_validation.py \
         --batch --first-window-only --overwrite \
         --jobs 4 --idtxl-num-threads 2 --idtxl-max-lag 25 --idtxl-fast
 
 # Full batch — all windows (~52 min):
-# python3 code/stage_e_transfer_entropy/10_idtxl_validation.py \
+# python3 code/stage_e_transfer_entropy/phase_2/10_idtxl_validation.py \
 #         --batch --overwrite \
 #         --jobs 4 --idtxl-num-threads 2 --idtxl-max-lag 25
 
 # Comparison only (run after batch completes):
-# python3 code/stage_e_transfer_entropy/10_idtxl_validation.py --compare
+# python3 code/stage_e_transfer_entropy/phase_2/10_idtxl_validation.py --compare

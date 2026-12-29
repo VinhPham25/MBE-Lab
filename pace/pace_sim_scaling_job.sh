@@ -1,6 +1,6 @@
 #!/bin/bash
 # Complete only the missing realistic 120-node scaling condition.
-# Submit from the project root, after creating logs/: sbatch -q inferno pace_sim_scaling_job.sh
+# Submit from the project root, after creating logs/: sbatch -q inferno pace/pace_sim_scaling_job.sh
 # Every submission writes a separate run directory; historical results are untouched.
 #SBATCH -J sim120_realistic
 #SBATCH -A gts-mnezafati3
