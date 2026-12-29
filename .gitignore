@@ -7,12 +7,12 @@ __pycache__/
 techval_branch/
 outputs/*
 !outputs/README.md
-stage_b_preprocessing/
-!code/stage_b_preprocessing/
-code/stage_b_preprocessing/*
-!code/stage_b_preprocessing/08_plot_individual_hrfs.py
-stage_c_validation/
+/stage_b_preprocessing/
+/stage_c_validation/
 IDTxl/
 report_logs/
 docs/
 /data/simulated/
+.mplconfig/
+report.log
+/logs/
