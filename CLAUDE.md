@@ -35,7 +35,18 @@ historical/methodological background, not as the current state of results.
 
 ## 2. Pipeline Architecture (Stages A–E)
 
-The codebase is organized as a linear staged pipeline under `code/`, each stage
+**New work goes in `mbe/`.** It reaches older code only through `mbe/legacy.py`.
+`mbe/methods/` lists the connectivity methods, `mbe/tests/` checks them against
+the original code and saved results, and `mbe/provenance.py` fingerprints a run.
+Tests: `python -m unittest discover -s mbe/tests -t .` from the project root.
+PACE jobs are in `pace/` and are submitted from the project root.
+
+**Do not edit or move files in `code/` or `scripts/` that the November 21, 2026
+study used**, or `config.yaml`: it checks their hashes. Do not add
+`code/__init__.py`. The tag `pre-refactor-2026-12-28` holds the state before the
+December 2026 cleanup.
+
+The older codebase is organized as a linear staged pipeline under `code/`, each stage
 consuming the previous stage's output. `config.yaml` is the single source of
 truth for all parameters — scripts should read from it rather than hardcoding
 values. `docs/` contains one detailed progress/PRD markdown per major stage.
@@ -110,7 +121,7 @@ methods (Phase 1/2/3's phase branch) are kept in the repo for
 documentation/comparison purposes but are no longer the direction of the
 project.
 
-### Phase 4 — Multivariate Conditional Amplitude dSTE (**current primary method**)
+### Phase 4 — Multivariate Conditional Amplitude dSTE (**frozen comparison method**)
 Location: `code/stage_e_transfer_entropy/phase_4/`. This is a **novel
 contribution** (not directly published elsewhere): applies the Wang (2020)
 NG-symbolization + multivariate PCA-conditioning framework (previously used on
@@ -145,37 +156,27 @@ FDR-significant connections in the H1 Mann-Whitney test (n=100 tests across
 far — this is attributed to the small cohort (n=13) rather than a pipeline
 failure, matching the pattern seen in GC and all three prior TE phases.
 
-### What's NOT done yet in Stage E
-- **Section 10 (Cross-Phase Comparison)** — not started. Should compile GC +
-  Phase 1–4 TE results into one comparison table/correlation matrix
-  (`code/stage_e_transfer_entropy/08_cross_phase_comparison.py`, not yet created).
-- **Section 11 (Batch Runner)** — not started; a single CLI entry point to run
-  the whole Stage E pipeline end-to-end doesn't exist yet.
-- **Interpretation.** This is the actual current focus per the researcher: the
-  Phase 4 amplitude dSTE numbers exist, but their *meaning* (why Novice > Expert
-  dominates, whether this reflects genuine neural effort/cognitive-load
-  differences vs. a residual confound) is still being worked out. Two
-  interpretive angles under consideration:
-  1. **Asymmetry Index (AI)** analysis (already partially implemented in
-     `18_asymmetry_index_statistics.py`) — used in Phase 1 to show experts have
-     1.74–2.47× greater *directional* asymmetry even when raw TE magnitude is
-     higher for novices, suggesting novices' elevated TE is more
-     non-directional/noise-like.
-  2. **Effective Transfer Entropy (ETE)** — surrogate-corrected TE
-     (TE minus TE computed on shuffled/surrogate data) is being considered as a
-     next analytical step to separate genuine coupling from estimation bias.
-     Not yet implemented anywhere in the codebase as of this writing — if you
-     are asked to implement it, there is no existing reference implementation
-     to adapt; you'd be building it fresh (IDTxl's permutation-based
-     `p_omnibus`/surrogate testing under `phase_2/10_idtxl_validation.py` is
-     the closest existing infrastructure, since IDTxl already does
-     surrogate-based significance testing).
-- An **IDTxl parallel validation** track exists
-  (`code/stage_e_transfer_entropy/phase_2/10_idtxl_validation.py`,
-  `pace_idtxl_job.sh` for HPC/PACE cluster batch submission) using the KSG
-  estimator as a model-free cross-check against the NG-symbolic approach. This
-  was originally scoped for the phase-based multivariate TE; whether/how it
-  gets extended to validate Phase 4's amplitude approach is open.
+### After Phase 4 (updated December 28, 2026)
+
+- **ETE and AI are implemented for Phase 4**: `phase_4/19_amplitude_ete.py`,
+  `11_symbolic_ete_core.py`, `12_asymmetry_index_core.py`, and the cross-method
+  table in `16_cross_method_significance.py`.
+- **Three candidate TE methods live in `scripts/`** and are frozen: Method 3
+  (`nonlinear_mean_te.py`, Neural Gas with a nonlinear-mean null), NG-free
+  (`continuous_joint_te.py`, KSG on envelopes) and NG-free with CP compression
+  (`cp_conditioner/`).
+- **The latest full comparison** is the complete-trial averaging study
+  (`scripts/task_progress/`, November 21, 2026). No method separated Experts
+  from Novices reliably on real data.
+- **On simulated networks, GC recovers most known connections. Phase 4 and the
+  candidate TE methods are near chance.** Do not interpret their real-data maps
+  as connectivity until a method passes that test.
+- **Direction:** signed HbO at about 2 Hz, predicting 0.48 s ahead, replaces the
+  25 Hz envelope as the main TE input. Phase 4 stays as a comparison method.
+  A method must recover known connections on new simulations before it is run
+  on real data. Foundation models face an equivalent test.
+- `08_cross_phase_comparison.py` and a single Stage E batch runner were planned
+  but never written.
 
 ---
 
@@ -230,14 +231,11 @@ failure, matching the pattern seen in GC and all three prior TE phases.
 ## 5. Quick Orientation for a New Agent Session
 
 If asked to work on this project without further context, in priority order:
-1. Read `docs/TRANSFER_ENTROPY_PROGRESS.md` (especially the end, for latest status).
-2. Check `git log --oneline -20` for the most recent work.
-3. Assume **Phase 4 (amplitude dSTE) is the current primary method**; phase-based
-   TE (Phases 1–3) is retained for comparison/documentation, not active development.
-4. Assume the immediate open work is: (a) interpreting Phase 4 results
-   (AI, possibly ETE), (b) cross-phase comparison (Section 10), (c) a unified
-   batch runner (Section 11) — ask the researcher which of these is the
-   priority before starting new implementation work.
+1. Read `README.md` for what is current and what is frozen.
+2. Read the last entries in `docs/notebook/` (local, not in git) for the latest
+   findings and decisions. `docs/TRANSFER_ENTROPY_PROGRESS.md` covers Phases 1–4.
+3. Check `git log --oneline -20` for the most recent work.
+4. Ask the researcher what the priority is before starting new implementation work.
 5. The final report PDF (April 29, 2026) is useful for methodology/writing
    style and for Stages A–D, but its TE narrative is one generation behind
    the current amplitude-only approach — don't treat its TE conclusions as

@@ -28,7 +28,7 @@ required. All scripts are already `chmod +x`.
 
 For the full methodological story (why Stage E went through 4 phases, why
 phase-based TE was abandoned, etc.), read `CLAUDE.md` at the repo root first,
-then `docs/TRANSFER_ENTROPY_PROGRESS.md` for Stage E specifics.
+then `docs/TRANSFER_ENTROPY_PROGRESS.md` for Stage E specifics. New work is in `mbe/`, not here.
 
 ## Conventions
 
@@ -465,7 +465,7 @@ lag profiles.
 #### `10_idtxl_validation.sh` — wraps `10_idtxl_validation.py`
 IDTxl (KSG estimator) parallel validation — model-free cross-check against
 the NG-symbolic multivariate-dSPTE approach. For HPC/PACE batch submission use
-`pace_idtxl_job.sh` (repo root) instead.
+`pace/pace_idtxl_job.sh` instead.
 
 **Args** (one of the first five is required)
 - `--smoke-test` — run synthetic smoke tests
@@ -567,7 +567,7 @@ accepted.
 ./run_all.sh
 ```
 
-### Phase 4 Multivariate Conditional Amplitude dSTE (`phase_4/`) — **current primary method**
+### Phase 4 Multivariate Conditional Amplitude dSTE (`phase_4/`) — **frozen comparison method**
 
 Hilbert amplitude envelope of broadband (unfiltered) HbO, NG-symbolized,
 PCA-conditioned. No phase, no narrowband filtering anywhere. Novel
@@ -735,10 +735,9 @@ accepted. That is the full Phase 4 sequence including ETE. To re-run
 
 ```bash
 # 1. Re-orient yourself
-cat CLAUDE.md
-tail -100 docs/TRANSFER_ENTROPY_PROGRESS.md
+cat README.md
 
-# 2. Re-run the current primary method end to end (raw dSTE + ETE)
+# 2. Re-run Phase 4 (comparison method) end to end (raw dSTE + ETE)
 "scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/run_all.sh"
 
 # 3. Or just re-run ETE after a surrogate-design change (raw dSTE unchanged)
@@ -749,6 +748,11 @@ tail -100 docs/TRANSFER_ENTROPY_PROGRESS.md
 # 4. Or just re-generate one thing, e.g. the raw asymmetry-index stats
 "scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/18_asymmetry.sh" --test all --overwrite
 ```
+
+> Nine one-time scripts were removed on December 28, 2026: `diagnose_te_history_factorial`, `diagnose_te_residual_failures`,
+> `inspect_envelope_refinement_models`, `investigate_te_refinements`, `summarize_continuous_joint_pilot`,
+> `summarize_envelope_refinement`, `summarize_history_evaluation`, `summarize_nonlinear_mean_full` and `summarize_te_diagnostics`.
+> To see one: `git show pre-refactor-2026-12-28:scripts/<name>.py`. Rerun an old study from that tag if it needs them.
 
 ## Frozen joint-envelope TE diagnostics
 
@@ -764,14 +768,10 @@ must be new; completed held-out seeds 3000–3299 are rejected.
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
   scripts/diagnose_joint_envelope_te.py --output data/simulated/te_diagnostic_phase
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
-  scripts/diagnose_te_history_factorial.py data/simulated/te_diagnostic_phase
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
-  scripts/summarize_te_diagnostics.py data/simulated/te_diagnostic_phase
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
   -m unittest discover -s scripts -p 'test_*te*.py' -v
 ```
 
-The optional factorial extension is explicitly post-hoc: it separates changing
+The optional factorial extension (`diagnose_te_history_factorial.py`, removed December 2026) is explicitly post-hoc: it separates changing
 the source lag from changing conditioner lags on the same diagnostic cohort.
 It is not an estimator refinement or new held-out evaluation. Continuous KSG is
 descriptive (no temporal exclusion or significance test). Native positive-envelope
@@ -797,16 +797,8 @@ integrated into production. The larger calibration phase was not run, following
 the protocol's early rejection rule. Preserve that distinction when reusing the
 runner; do not treat 20-case null results as a 5% calibration certificate.
 
-```sh
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
-  scripts/inspect_envelope_refinement_models.py data/simulated/te_envelope_evaluation
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
-  scripts/summarize_envelope_refinement.py \
-  data/simulated/te_envelope_development data/simulated/te_envelope_evaluation
-```
-
-Inspection writes a new `model_checks/` directory; it must not already exist.
-The summary can be regenerated. See `docs/TE_ENVELOPE_REFINEMENT_PROTOCOL.md` for
+The inspection and summary scripts were removed in December 2026. Their saved
+results remain in the two cohort folders. See `docs/TE_ENVELOPE_REFINEMENT_PROTOCOL.md` for
 the frozen design and `docs/TE_ENVELOPE_REFINEMENT_FINDINGS.md` for the rejection,
 supported-null mechanism, regressions, and remaining limits. Preserve new seeds
 for any later candidate; the inspected evaluation seeds are no longer fresh.
@@ -845,8 +837,6 @@ methods use 500 target draws; all network tests use the existing BH procedure.
 ```sh
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
   scripts/evaluate_nonlinear_mean_te.py --output NEW_FULL_DIRECTORY --workers 4
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 .venv/bin/python \
-  scripts/summarize_nonlinear_mean_full.py NEW_FULL_DIRECTORY
 ```
 
 The independent-network Wilson upper-bound gate is preserved per family;
@@ -929,8 +919,8 @@ Oct 26-29 above) plus four folders for the Nov 6-7 work. Run everything from `sc
   archived `data/simulated/*/PROTOCOL.json` pin them at `scripts/<name>.py` by sha256 and the runners/figure scripts verify those hashes.
   (`plot_te_worked_examples.py` already fails its guard because `config.yaml` gained the `cp_conditioner` block after that protocol was frozen.)
 - `REORG_2026-11-07.json` lists old/new path and old/new sha256 for every moved file (only imports, path bootstraps and usage strings changed).
-- PACE: `pace_cp_te_job.sh` stays at the repo root next to `pace_idtxl_job.sh`. After this move the PACE checkout must be
-  re-synced (new folders) before the next submit.
+- PACE: all job files are in `pace/` since December 28, 2026. Submit from the project root (`sbatch pace/<job>.sh`), and
+  re-sync the PACE checkout before the next submit.
 
 ## Known gaps / things not wrapped yet
 

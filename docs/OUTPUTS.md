@@ -248,7 +248,7 @@ expert-novice/
   phase_1_bivariate_dspte/              Hilbert-phase bivariate dSPTE
   phase_2_multivariate_dspte/           conditioned phase dSPTE + IDTxl
   phase_3_bimodal_dspte/                phase + amplitude fusion
-  phase_4_amplitude_dste/               current primary method
+  phase_4_amplitude_dste/               frozen comparison method
   gc_significance/                      GC run through the AI/significance helpers
   cross_method_significance/            GC vs TE vs ETE vs AI side-by-side
 ```
@@ -383,7 +383,7 @@ Produced by `scripts/real_data_te/run_real_data_te.py` (exploratory; production 
 | `docs/figures/te_pipeline_comparison/09_cp_gaussian_bias.{png,svg,json}` | Gaussian bias by design, method and sample size |
 | `docs/figures/te_pipeline_comparison/10_pipeline_arms_overview.{png,svg}` | Static schematic of the four arms (NG/Method 3, NG-free, PCA2/3, CP R=2/3): how each treats the conditioner, what the estimator receives, shared significance test. Made by `scripts/te_plots/plot_te_pipeline_arms.py`; no results are read. |
 | `logs/scripts_report_2026-11-06.log` | Stray `report.log` that a research run left in `scripts/` (moved here) |
-| `logs/cp_real_full.log`, `logs/cp_shifted_all.log` | stdout of the **partial local** CP real-data and shifted-seed runs (stopped after 4 real and 8 seed-1 subjects). The remaining 104-file set was computed on PACE with `pace_cp_te_job.sh` (repo root; SLURM array of 52 tasks) and pulled back with a targeted rsync; the npz files are the only record of those runs |
+| `logs/cp_real_full.log`, `logs/cp_shifted_all.log` | stdout of the **partial local** CP real-data and shifted-seed runs (stopped after 4 real and 8 seed-1 subjects). The remaining 104-file set was computed on PACE with `pace/pace_cp_te_job.sh` (SLURM array of 52 tasks) and pulled back with a targeted rsync; the npz files are the only record of those runs |
 
 **PCA2/PCA3 controls on real data** (entry 06 step 4; `--methods ng_free_pca2 ng_free_pca3`, run locally, no PACE credits). Same schema and the same fitted-null draws as every other arm; frozen files untouched.
 
@@ -456,7 +456,7 @@ Nov 9 next steps, Tracks 2 and 3. Generator: `scripts/simulation/network_sim.py`
 | File | Meaning |
 |---|---|
 | `edges5/edge_recovery_per_realization.csv` | 5-node graph, `clean` vs `realistic` noise, window length `n_samples` (1351 = real data, 5000 = long): per realization x method TP/FP/FN/TN, AUPRC, false positives on indirect (chain / common-driver) and unrelated pairs |
-| `cohort/chunks/effect_{e}_chunk_{NN}.pkl` | cache of one 13-subject chunk (7 Experts + 6 Novices) per effect size, written by `pace_sim_cohort_job.sh` array tasks or an interrupted local run; merged into the file below |
+| `cohort/chunks/effect_{e}_chunk_{NN}.pkl` | cache of one 13-subject chunk (7 Experts + 6 Novices) per effect size, written by `pace/pace_sim_cohort_job.sh` array tasks or an interrupted local run; merged into the file below |
 | `cohort/features_effect_{e}.npz` | per simulated subject: group, total windows, subject edge weights, mean first-window connectivity per method (`feat_{method}`, 20 connections) |
 | `cohort/group_classification.csv` | S2 (130 subjects) and 10 disjoint S1 cohorts (13 subjects): LOSO AUC, balanced accuracy, permutation p, omnibus p per method and effect size; `baseline_duration` = window count only |
 | `cohort/group_edge_effect_sizes.csv` | Cliff's delta on the two planted group-difference edges per cohort and method |
@@ -755,6 +755,6 @@ Same four tests, same column ideas, so GC and TE phases are comparable.
 
 ### Prepared PACE run: realistic 120-node scaling (2026-11-19)
 
-Prepared, not submitted by the agent. Launcher: `pace_sim_scaling_job.sh`; wrapper: `scripts/simulation/run_pace_scaling.py`. Reuses the historical generator, top-four screen, 1351-sample windows, weight 1.0, 19 surrogate draws, and two realizations (seeds 62000/62001). Requests four CPUs, 8 GB, and a three-hour limit on `inferno` using the existing `mbelab` environment.
+Prepared, not submitted by the agent. Launcher: `pace/pace_sim_scaling_job.sh`; wrapper: `scripts/simulation/run_pace_scaling.py`. Reuses the historical generator, top-four screen, 1351-sample windows, weight 1.0, 19 surrogate draws, and two realizations (seeds 62000/62001). Requests four CPUs, 8 GB, and a three-hour limit on `inferno` using the existing `mbelab` environment.
 
 Each submission writes `outputs/stage_e_transfer_entropy/simulated/network_v2/pace_scaling_realistic_120_<JOBID>/`: `protocol.json` records settings and source/config hashes before computation; `run_status.json` records running/complete/failed; `scaling/edge_recovery_vs_nodes.csv` holds eight method/realization rows after both realizations finish; `simulation_summary.json` and `visualizations/` summarize that run only. Existing run directories are refused. Logs: `logs/sim120_realistic_<JOBID>.{out,err}`. Original scaling results are not overwritten or merged automatically.

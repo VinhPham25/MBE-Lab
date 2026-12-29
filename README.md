@@ -1,44 +1,82 @@
-# MBE Lab — ASTaUND Directed Connectivity
+# MBE Lab: directed brain connectivity in surgeons
 
 **Mind, Brain, and Education (MBE) Lab** (Dr. Mason Borzin)  
 **Researcher:** Vinh Pham
 
-Python pipeline for preprocessing the [ASTaUND](https://doi.org/10.1038/s41597-023-02603-3) fNIRS dataset and comparing **linear Granger Causality (GC)** with **Transfer Entropy (TE)** as measures of directed brain connectivity in expert vs. novice surgeons.
+This project asks whether Transfer Entropy (TE), a nonlinear measure of how one signal helps predict another, adds
+anything to linear Granger Causality (GC) for fNIRS, and whether either can tell expert from novice surgeons. It uses
+the open [ASTaUND](https://doi.org/10.1038/s41597-023-02603-3) dataset and measures 20 directed connections between
+five brain regions.
 
-**Current primary method:** multivariate conditional amplitude delay Symbolic Transfer Entropy (Phase 4 dSTE), with surrogate-corrected Effective TE (ETE) and an Asymmetry Index (AI) layer on top. Phase-based TE (Phases 1–3) is retained for comparison, not active development.
+## Where things stand (December 2026)
 
----
+- Preprocessing (Stages A to C) and the GC baseline (Stage D) are finished and stable.
+- None of the GC or TE methods tried so far separates experts from novices reliably on the 13 surgeons.
+- On simulated data with known connections, GC recovers most of them. The current TE versions, including Phase 4, are
+  close to chance, so their real-data maps should not be interpreted yet.
+- Next: repair TE and test it on new simulations before returning to real data. TE will use the signed HbO signal at
+  about 2 Hz instead of its amplitude envelope. New code goes in `mbe/`.
 
-## Contents
+The April 29, 2026 report is still useful for the math and for Stages A to D. Its TE conclusions are out of date.
 
-- [Research question](#research-question)
-- [Dataset](#dataset)
-- [Pipeline](#pipeline)
-- [Repository layout](#repository-layout)
-- [Documentation map](#documentation-map)
-- [Status and goals](#status-and-goals)
-- [Setup](#setup)
-- [Running the pipeline](#running-the-pipeline)
-- [Outputs](#outputs)
-- [Configuration](#configuration)
-- [Known caveats](#known-caveats)
-- [References](#references)
+## Where to look
 
----
+| Folder | What it is | Status |
+|---|---|---|
+| `mbe/` | All new work. Start here. | **Current** |
+| `code/stage_a_raw_qa/`, `stage_b_preprocessing/`, `stage_c_validation/` | Signal checks, preprocessing, validation | Stable, in use |
+| `code/stage_d_granger/` | Linear GC | Stable, in use |
+| `code/stage_e_transfer_entropy/phase_4/` | Amplitude TE (Neural Gas on the Hilbert envelope) | Frozen, kept for comparison |
+| `code/stage_e_transfer_entropy/phase_1/`, `phase_2/`, `phase_3/` | Phase-based TE | Abandoned. Ignore, but do not move: later code still loads some of these files |
+| `code/audit/` | One-time preprocessing checks | Reference |
+| `scripts/Stage */` | Shell commands that run each stage | In use |
+| `scripts/task_progress/` | Complete-trial averaging study (November 21, 2026) | Frozen, latest full comparison |
+| `scripts/real_data_te/`, `simulation/`, `injection/`, `group_discrimination/`, `cp_conditioner/`, `te_plots/` | Real-data, simulation and group-classification studies, and their figures | Frozen |
+| Loose `scripts/*.py` files | TE diagnostics and candidate methods the frozen studies depend on | Frozen. Ignore unless rerunning those studies |
+| `pace/` | PACE cluster jobs. Submit from the project root: `sbatch pace/<job>.sh` | In use |
+| `matlab_references/` | Homer3 and GCCA scripts used to check the Python versions | Reference |
+| `data/`, `outputs/` | Recordings and results, not in git | |
 
-## Research question
+"Phases 1 to 4" are successive versions of TE. They are not preprocessing steps.
 
-Can Transfer Entropy — an information-theoretic, non-linear, model-free measure of directed information flow — serve as a viable complement or alternative to Granger Causality for fNIRS connectivity, and can it distinguish expert vs. novice surgeons across five ROIs covering PFC, M1, and SMA?
+**Frozen** means please do not edit. The November 21 study recorded a fingerprint of `config.yaml` and the code it ran
+with, and will not resume if either changes.
 
-The work is a linear staged pipeline. Stages A–C reproduce and validate the Kamat et al. (2023) preprocessing on the Expert–Novice cohort. Stage D is the linear GC baseline (VAR → frequency-domain Geweke–Wilson causality). Stage E is the TE track: four methodological generations that ended in a pivot **off Hilbert phase entirely** and onto the **Hilbert amplitude envelope of broadband HbO**.
+The state before this cleanup is tagged `pre-refactor-2026-12-28`. To see a removed file:
+`git show pre-refactor-2026-12-28:<path>`.
 
-A written report (“MBE Lab S26 Final Report”, 29 April 2026) covers methods through the phase-based dSPTE work and remains useful for math and Stages A–D. Its TE conclusions are superseded by the amplitude-only approach.
+## How the pipeline fits together
+
+```
+Stage A  signal checks    SNR and motion; nothing is removed here
+Stage B  preprocessing    intensity, optical density, 0.01-0.5 Hz filter, motion correction, HbO/HbR, short-channel regression
+Stage C  validation       hemodynamic response and contrast-to-noise checks
+Stage D  GC               VAR(20), 0.01-0.07 Hz, 54 s windows
+Stage E  TE               Phases 1 to 4, then the candidate methods in scripts/
+mbe/                      new TE and foundation-model work
+```
+
+Every method returns the same 20 connections, so results can be compared directly.
+
+### Using `mbe/`
+
+| File | Purpose |
+|---|---|
+| `methods/` | List of connectivity methods. `existing.py` runs the five from the November study by their original code |
+| `estimators.py` | Copies of the few older helpers that new methods need |
+| `legacy.py` | The only link to the older code; also loads `config.yaml` and stops if the TE settings are missing |
+| `provenance.py` | Fingerprints the code behind a run |
+| `tests/` | Checks the copies and adapters against the original code and saved results |
+
+```bash
+python -m unittest discover -s mbe/tests -t .
+```
 
 ---
 
 ## Dataset
 
-**ASTaUND** (Assessment of Surgical Tasks Using Neuroimaging Dataset) is an open, BIDS-compliant fNIRS collection of surgeons performing laparoscopic FLS pattern-cutting / pegboard-transfer tasks ([Kamat et al., 2023](https://doi.org/10.1038/s41597-023-02603-3)).
+**ASTaUND** (Assessment of Surgical Tasks Using Neuroimaging Dataset) is an open, BIDS-compliant fNIRS collection of surgeons performing laparoscopic FLS tasks ([Kamat et al., 2023](https://doi.org/10.1038/s41597-023-02603-3)).
 
 Four sub-studies live under `data/BIDS/`. **Only Expert–Novice is analyzed.** The other three are on disk and Stage B can process them, but Stages D–E subject lists, ROI maps, and statistics are Expert–Novice only.
 
@@ -54,169 +92,11 @@ Four sub-studies live under `data/BIDS/`. **Only Expert–Novice is analyzed.** 
 - **Experts:** A1, A2, R7, R8, R9, R11, R12  
 - **Novices:** R1–R6  
 - **Excluded:** `R10` — trailing zeros on 690 nm channels and anomalous rPCA variance removal (HbO ~87%, HbR ~99%)
-- **Task:** 5 FLS trials per subject; stimulus 1 = trial start, 2 = trial end
+- **Task:** the recording files are labeled pattern cutting (`ExpNovPatternCutting`); 5 trials per subject; stimulus 1 = trial start, 2 = trial end
 - **Channels:** 25 long + 8 short; wavelengths 690 / 830 nm; PPF 6.4 / 5.8
 - **ROIs (5):** LPFC, CPFC, RPFC, LM1, SMA → 5×5 directed matrix → **20 off-diagonal connections**
 
 Connectivity methods (GC and every TE phase) share that 20-element vector so results can be compared without reshaping.
-
----
-
-## Pipeline
-
-```
-Stage A  Raw QA          SNR, motion ratio, exclusion lists (documentation only)
-    ↓
-Stage B  Preprocessing   Intensity → OD → bandpass → rPCA → MBLL → short-channel OLS → HbO/HbR
-    ↓
-Stage C  Validation      HRF, CNR, group morphology checks
-    ↓
-Stage D  Linear GC       VAR(20) → frequency-domain pairwise GC  (linear baseline)
-Stage E  Transfer Entropy  Phases 1–3 (phase; archived) → Phase 4 amplitude dSTE + ETE/AI
-```
-
-`config.yaml` is the single source of truth for parameters. Numbered scripts in each `code/stage_*` folder run in order; each is independently runnable. Thin bash wrappers live under `scripts/` (see [Running the pipeline](#running-the-pipeline)).
-
-### Stages A–C — preprocessing (stable)
-
-Faithful Python/MNE-NIRS reproduction of the ASTaUND technical-validation pipeline, audited against Homer3 MATLAB.
-
-| Stage | What it does | Key outputs |
-|---|---|---|
-| **A** | SNR (80–140 dB band), motion ratio, signal-amplitude exclusion lists. No channels are dropped here. | `outputs/stage_a_qa/` |
-| **B** | Six steps: intensity→OD, 0.01–0.5 Hz bandpass, motion detection, rPCA, modified Beer–Lambert, Gaussian-basis short-channel OLS. | `outputs/stage_b_processed/processed_data/expert-novice/*.fif` |
-| **C** | Epoch HRFs (−5 to +100 s), 5-ROI morphology, CNR. | `outputs/stage_c_validation/` |
-
-### Stage D — linear Granger Causality (complete)
-
-Bivariate unconditional GC in the 0.01–0.07 Hz band (MATLAB `cca_pwcausal` / bsmart equivalent via `statsmodels` VAR). Sliding 54 s windows, no overlap. Same 20-connection schema as Stage E.
-
-### Stage E — Transfer Entropy (active)
-
-Four phases, each swapping only the connectivity estimator; ROI extraction, windowing, group arrays, and the four statistical tests (normality, H1 Expert-vs-Novice, H0 within-trial, HIV across-trial) are reused.
-
-| Phase | Method | Role |
-|---|---|---|
-| 1 | Bivariate delay Symbolic **Phase** TE (Wang & Chen 2020) | Foundation. Novice > Expert on all 20 connections; lag profiles unphysiological. |
-| 2 | Multivariate (PCA-conditioned) phase dSPTE | Shared-noise suppression (~45% mean TE drop). Most lag profiles still flat. |
-| 3 | Bimodal: phase + amplitude weighted fusion | Showed the **amplitude branch** carried the real signal. |
-| **4** | Multivariate conditional **amplitude** dSTE | **Current primary method.** No phase, no narrowband filter. NG symbolization of the Hilbert envelope of broadband HbO. |
-
-**Why phase was abandoned.** Hilbert phase is only interpretable for narrowband signals. Broadband fNIRS phase is quasi-uniform in embedding space, so Neural-Gas codebooks never converge cleanly. Narrowband filtering (0.04–0.15 Hz or Wang’s 0.01–0.10 Hz) fixed the numerics but collapsed phase trajectories onto the HRF rise/fall — full entropy ≈ marginal entropy, so TE itself is tiny. Amplitude needs no such filter: it tracks hemodynamic response magnitude and symbolizes with few codebook vectors.
-
-**On top of Phase 4 (Section 10, implemented)**
-
-- **Effective TE (ETE):** `ETE = TE_raw − TE_surrogate_floor` via circular-shift surrogates (Marschinski & Kantz 2002; TRENTOOL convention). Phase 4 is batch-run; Phase 2 ETE is wired but not batch-run.
-- **Asymmetry Index:** `AI = TE(X→Y) − TE(Y→X)` — directional imbalance, not raw magnitude. Registry-driven so GC, Phase 2, Phase 4 raw, and Phase 4 ETE share one statistics core.
-- **Cross-method significance:** one table/figure of H1 + AI across those tracks.
-
-IDTxl (KSG estimator) is a parallel validation track for multivariate phase TE (`phase_2/10_idtxl_validation.py`, `pace_idtxl_job.sh` for HPC). Extending it to Phase 4 amplitude is open.
-
----
-
-## Repository layout
-
-```
-MBE-Lab/
-├── CLAUDE.md                 # Agent / new-session context (read this first if you are an AI)
-├── README.md                 # This file
-├── config.yaml               # All pipeline parameters
-├── requirements.txt
-├── pace_idtxl_job.sh         # PACE/HPC batch for IDTxl
-│
-├── code/
-│   ├── utils.py              # Config loader, logging, shared helpers
-│   ├── visualization.py
-│   ├── audit/                # Cross-stage diagnostics (rPCA QC, CNR, combo audits)
-│   ├── stage_a_raw_qa/
-│   ├── stage_b_preprocessing/
-│   ├── stage_c_validation/
-│   ├── stage_d_granger/
-│   └── stage_e_transfer_entropy/
-│       ├── utils_te.py                    # Neural-Gas (from scratch) + shared TE helpers
-│       ├── wang2020_simulation_validation.py
-│       ├── 11_symbolic_ete_core.py        # Method-agnostic circular-shift ETE
-│       ├── 12_asymmetry_index_core.py     # Method-agnostic AI statistics
-│       ├── 13_gc_significance.py          # Geweke analytic test (wired; batch deferred)
-│       ├── 15_ete_group_stats_viz.py
-│       ├── 16_cross_method_significance.py
-│       ├── phase_1/   bivariate phase dSPTE
-│       ├── phase_2/   multivariate phase dSPTE + IDTxl + ETE wiring
-│       ├── phase_3/   bimodal fusion
-│       └── phase_4/   amplitude dSTE + ETE  ← current primary
-│
-├── scripts/                  # chmod +x bash wrappers; see scripts/README.md
-├── docs/                     # Progress docs, PRDs, output catalog
-├── outputs/                  # gitignored products; see docs/OUTPUTS.md
-├── data/BIDS/                # gitignored ASTaUND recordings
-├── matlab_references/        # Homer3 / GCCA reference scripts
-└── IDTxl/                    # Vendored third-party library (gitignored)
-```
-
-**Important files (not under `docs/`)**
-
-| File | Why it matters |
-|---|---|
-| `config.yaml` | Every threshold, subject list, lag, codebook ceiling, ETE surrogate count. Read the inline comments before changing values. |
-| `CLAUDE.md` | Compressed project story: who/why, stage table, why phase TE was dropped, output naming. Keep in sync when the research direction shifts. |
-| `code/utils.py` | `load_config()`, paths, pyswarms log redirect. |
-| `code/stage_e_transfer_entropy/utils_te.py` | Neural-Gas implementation (no suitable PyPI package). |
-| `scripts/README.md` | Copy-paste CLI for every wrapper; the place to look when returning after a hiatus. |
-
----
-
-## Documentation map
-
-Progress-doc **filenames are sometimes legacy**. When a filename on disk disagrees with a progress-doc citation, **`docs/OUTPUTS.md` wins**.
-
-| Doc | Use it for |
-|---|---|
-| **`docs/TRANSFER_ENTROPY_PROGRESS.md`** | Living Stage E PRD + checklist. Longest, most current. Task boxes with `> **Result**` notes. Start here for anything TE. |
-| **`docs/OUTPUTS.md`** | How to read `outputs/`: folder grammar, figure naming, catalog of what each file shows. |
-| `docs/LINEAR_GC_PROGRESS.md` | Stage D PRD, Geweke formula, MATLAB-parity notes, numerical-cancellation investigation. |
-| `docs/PROGRESS.md` | Stages A–C implementation log (last major update ~March 2026). |
-| `docs/AUDIT_PROGRESS.md` | Preprocessing audit (SNR/motion/HRF/CNR vs paper + Homer3). |
-| `docs/PROJECT.md` | Original Phase-1 PRD (preprocessing reproduction). Historical. |
-| `docs/reproduced_matlab_comparison.md` | Python vs Homer3 discrepancies and resolutions. |
-| `docs/IDTXL_EVAL.md` | Why/how IDTxl is used as a KSG cross-check. |
-| `docs/NG_LIBRARY_EVAL.md` | Why Neural-Gas is implemented in-repo. |
-| `docs/Dataset_README.md` | ASTaUND file naming, known bad recordings (R9 split, etc.). |
-| `outputs/README.md` | One-screen pointer into `docs/OUTPUTS.md`. |
-| `scripts/README.md` | How to actually run things. |
-| `update_summaries/` | Dated week notes from early preprocessing; not current. |
-
----
-
-## Status and goals
-
-### Done
-
-| Area | State |
-|---|---|
-| Stages A–C | Complete and stable. Expert–Novice fully processed. |
-| Stage D linear GC | Complete (ROI extract → windows → GC → stats → viz). Batch-runner section in the GC PRD was never added; `scripts/Stage D Linear GC/run_all.sh` covers the same ground. |
-| Stage E Phases 1–3 | Complete; kept for comparison. |
-| Stage E Phase 4 | Complete: core, group arrays, viz, H1/H0/HIV, raw AI. |
-| ETE + cross-method layer | Complete for **Phase 4**. Registry, circular-shift ETE, AI core, cross-method table/figure. |
-
-**Headline numbers (Phase 4 raw amplitude dSTE, last stats run):** Novice > Expert mean TE on 18/20 connections (Expert > Novice on 2/20). Zero FDR-significant H1 connections (n = 100 tests: 5 trials × 20 connections). The same “no FDR hits, small n=13” pattern appears in GC and Phases 1–3 — treated as a cohort-size limit, not a pipeline failure. Interpretation of *why* novices show higher magnitude TE (effort / cognitive load vs residual confound) is still open; AI is the main tool for that (experts can show larger *directional* imbalance even when raw TE is smaller).
-
-### Open — near term
-
-1. **Interpretation** of Phase 4 (and ETE/AI) results — the scientific question, not missing code.
-2. **Cross-phase magnitude comparison** (`08_cross_phase_comparison.py`, not created). Side-by-side GC + Phases 1–4 connectivity and Expert−Novice deltas. Distinct from the already-built *significance* comparison in `16_cross_method_significance.py`.
-3. **Unified Stage E batch runner** (`09_run_te_pipeline.py`, not created). Until then, use `scripts/.../Phase 4.../run_all.sh`.
-4. **Deferred significance tracks** (code exists; not batch-run):
-   - Phase 2 ETE (`phase_2/12_multivariate_ete.py`)
-   - GC Geweke per-window test (`13_gc_significance.py` — needs a small batch runner first)
-   - Commands are in the “Section 10 Deferred Work Runbook” inside `docs/TRANSFER_ENTROPY_PROGRESS.md`.
-5. IDTxl validation of **amplitude** dSTE (currently phase-multivariate only).
-6. Wang (2020) real finger-tapping dataset replication (simulation validation is done).
-
-### Open — longer term
-
-- Analyze Learning Curve and tES cohorts.
-- Non-uniform embedding (Wang 2022 MTENUE) — all current TE uses uniform delay embedding.
 
 ---
 
@@ -247,44 +127,29 @@ The command should print one or more `.snirf` files. The `data/` tree is gitigno
 
 ## Running the pipeline
 
-Do not hunt through `argparse` in `code/`. Use the wrappers:
-
-### Quick smoke test (no dataset required)
-
-After installing dependencies, verify the current primary method with synthetic inputs:
-
 ```bash
-"scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/14_process.sh" --smoke-test
-```
-
-Success ends with `ALL SMOKE TESTS PASSED` and requires no downloaded BIDS data.
-
-```bash
-# From anywhere — wrappers resolve the repo root via git
 scripts/Stage\ A\ Raw\ QA/run_all.sh
 scripts/Stage\ B\ Preprocessing/07_run_full_pipeline.sh
 scripts/Stage\ C\ Validation/run_all.sh
 scripts/Stage\ D\ Linear\ GC/run_all.sh
 
-# Current primary TE method (raw dSTE + ETE + AI)
+# Phase 4 amplitude TE (comparison method)
 "scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/run_all.sh"
 ```
 
-Every wrapper forwards `"$@"` to the Python script, so `./14_process.sh --help` is the source of truth. `run_all.sh` in a folder chains that folder’s steps with no extra flags (`set -euo pipefail`). Full flag tables: **`scripts/README.md`**.
-
-Typical flags on the Python/wrapper scripts: `--batch`, `--subject A1`, `--overwrite`, `--smoke-test`. Batch wrappers often default to `--batch` when called with no arguments even if the Python default is a smoke test.
-
-**Come-back-after-a-hiatus path**
+To check an install, run the tests from the project root:
 
 ```bash
-# 1. Re-orient
-#    CLAUDE.md, then tail of docs/TRANSFER_ENTROPY_PROGRESS.md
-
-# 2. Re-run Phase 4 end to end, or only ETE after a surrogate-design change:
-"scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/19_ete_process.sh"
-"scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/20_ete_group_stats_viz.sh"
-"scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/21_ete_asymmetry.sh"
+python -m unittest discover -s mbe/tests -t .
 ```
+
+The Phase 4 smoke test also runs without the dataset. Test 4 of 5 currently fails with `EC values must be ≥ 0`. Its random input has too few samples for the TE table, so the current code returns `NaN` on purpose, and the older test does not expect that:
+
+```bash
+"scripts/Stage E Transfer Entropy/Phase 4 Multivariate Conditional Amplitude dSTE/14_process.sh" --smoke-test
+```
+
+Common flags are `--batch`, `--subject A1`, `--overwrite` and `--smoke-test`. `scripts/README.md` lists every command.
 
 ---
 
@@ -324,11 +189,24 @@ Provenance for a run is also written next to the arrays (`run_metadata.json`, `*
 - **R10:** excluded from connectivity (see Dataset).
 - **R11 / R2:** some ROIs lost to all-bad channels (R11: no LM1/SMA; R2: no SMA). Pairwise GC/TE still runs on remaining ROIs.
 - **Stage D GC** uses `[LPFC, CPFC, RPFC, LM1, SMA]`, not the MATLAB reference’s `[LPFC, RPFC, LPMC, RPMC, SMA]` — an anatomical choice from Stage C optode maps, not a bug.
-- **Small n (13).** FDR-empty H1 tables are expected.
+- **Small n (13).** Even a good method may miss a moderate group difference.
+- **Hyperparameter sweep:** `hyperparam_sweep_runner.py` rewrites `config.yaml` while it runs, and a finished run saves it without its comments. Restore it with `git checkout -- config.yaml`.
 - **Phase TE** is not the scientific claim of this repo anymore.
 - **No license file** in the repository. ASTaUND itself is governed by the *Scientific Data* / Figshare terms; this code has not been given a public license.
 
 ---
+
+## More documentation
+
+| File | Use it for |
+|---|---|
+| `scripts/README.md` | Commands and flags |
+| `docs/OUTPUTS.md` | What each output file contains, and how outputs are named |
+| `docs/TRANSFER_ENTROPY_PROGRESS.md` | Detailed history of TE Phases 1 to 4 |
+| `docs/LINEAR_GC_PROGRESS.md` | GC formulas and MATLAB comparison |
+| `docs/PROGRESS.md`, `docs/AUDIT_PROGRESS.md`, `docs/reproduced_matlab_comparison.md` | Preprocessing history and checks |
+| `docs/Dataset_README.md` | Dataset file names and known bad recordings |
+| `CLAUDE.md` | Context for AI coding agents |
 
 ## References
 
@@ -339,9 +217,3 @@ Provenance for a run is also written next to the arrays (`run_metadata.json`, `*
 - Geweke, J. (1982). Measurement of linear dependence and feedback between multiple time series. *J. Am. Stat. Assoc.* 77, 304–313.
 
 MATLAB references used for parity live in `matlab_references/` (Homer3 preprocessing, GCCA/bsmart GC).
-
----
-
-## Contact
-
-Vinh Pham — MBE Lab. Questions about design intent belong in `docs/TRANSFER_ENTROPY_PROGRESS.md` (Stage E) or `docs/LINEAR_GC_PROGRESS.md` (Stage D) so the next session does not have to re-derive them.
